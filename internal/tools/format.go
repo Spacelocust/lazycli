@@ -32,16 +32,10 @@ func FormatBytes(bytes int64) string {
 	return fmt.Sprintf("%.1f %cB", float64(bytes)/float64(div), "KMGTPE"[exp])
 }
 
-// func readFromPipeByLine() []string {
-// 	reader := bufio.NewReader()
-// 	lines := []string{}
-
-// 	for {
-// 		line, err := reader.ReadString('\n')
-// 		if err != nil {
-// 			break // Exit loop on error, typically EOF (Ctrl+D)
-// 		}
-// 		lines = append(lines, strings.TrimSpace(line))
-// 	}
-// 	return lines
-// }
+func Map[T, U any](slice []T, fn func(T) U) []U {
+	result := make([]U, len(slice))
+	for i, v := range slice {
+		result[i] = fn(v)
+	}
+	return result
+}

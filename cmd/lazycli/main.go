@@ -14,12 +14,12 @@ func main() {
 	c := tools.NewCmd(os.Args[1:]...)
 
 	// Initialize the main model
-	m := models.NewMain(c)
+	m := models.NewMain(&c)
 
 	// // // Create and run the program
 	p := tea.NewProgram(
 		&m,
-		// tea.WithAltScreen(),       // Use alternate screen buffer
+		tea.WithAltScreen(),       // Use alternate screen buffer
 		tea.WithMouseCellMotion(), // Enable mouse support
 	)
 

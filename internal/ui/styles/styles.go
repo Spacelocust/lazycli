@@ -19,7 +19,7 @@ var (
 
 	// Styles
 	TitleStyle = lipgloss.NewStyle().
-			MarginLeft(2)
+			MarginLeft(0)
 
 	SelectedItemStyle = lipgloss.NewStyle().
 				PaddingLeft(0).
@@ -38,7 +38,8 @@ var (
 			PaddingLeft(2).
 			PaddingBottom(1)
 
-	ErrorStyle = lipgloss.NewStyle().
-			Foreground(Error).
-			Bold(true)
+	ConfirmStyle = lipgloss.NewStyle().
+			Padding(1, 2).
+			Align(lipgloss.Center, lipgloss.Center).
+			BorderStyle(lipgloss.RoundedBorder())
 )

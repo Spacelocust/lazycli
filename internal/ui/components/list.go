@@ -38,7 +38,6 @@ func (d ItemDelegate) Render(w io.Writer, m list.Model, index int, listItem list
 func NewList(items []list.Item, width, height int) list.Model {
 	l := list.New(items, ItemDelegate{}, width, height)
 	l.SetShowTitle(false)
-	l.SetShowStatusBar(false)
 
 	l.Paginator.ActiveDot = styles.ActiveDot
 	l.Paginator.InactiveDot = styles.InactiveDot

@@ -2,7 +2,6 @@ package models
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -30,6 +29,7 @@ const (
 	phaseRefreshing
 	phaseConfirming
 	phaseRunning
+	phaseHandoff
 )
 
 // pendingAction is the frozen selected Row and prepared Plan behind the
@@ -43,12 +43,14 @@ type pendingAction struct {
 
 // Deps are the List's injected dependencies: the Registered command used for
 // refreshes, the Profile whose Key bindings dispatch Actions, the Runner that
-// executes both, and the logical Workspace whose directory refreshes and
-// Actions run in.
+// executes background work, the Handoff that yields the terminal to
+// Interactive actions, and the logical Workspace whose directory refreshes
+// and Actions run in.
 type Deps struct {
 	Cmd         command.Cmd
 	Profile     config.Profile
 	Runner      command.Runner
+	Handoff     ui.Handoff
 	LinesToSkip int
 	Workspace   *workspace.Workspace
 }
@@ -60,6 +62,7 @@ type List struct {
 	helpWidth   int
 	cmd         command.Cmd
 	runner      command.Runner
+	handoff     ui.Handoff
 	workspace   *workspace.Workspace
 	linesToSkip int
 	phase       phase
@@ -96,6 +99,13 @@ func NewList(deps Deps) *List {
 		ws = workspace.New(dir)
 	}
 
+	handoff := deps.Handoff
+	if handoff == nil {
+		// Compatibility wrapper: existing callers that inject no Handoff get
+		// the production terminal handoff.
+		handoff = ui.ExecHandoff{}
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	return &List{
 		list:        l,
@@ -104,6 +114,7 @@ func NewList(deps Deps) *List {
 		helpWidth:   initialWidth - shortHelpPadding,
 		cmd:         deps.Cmd,
 		runner:      deps.Runner,
+		handoff:     handoff,
 		workspace:   ws,
 		linesToSkip: deps.LinesToSkip,
 		width:       initialWidth,
@@ -135,6 +146,21 @@ func (l *List) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		l.err = nil
 		l.actionErr = false
 		return l, l.refreshCmd()
+	case ui.HandoffDoneMsg:
+		// Handoff completion is reported only after terminal restoration and
+		// carries the interactive exit result. Success causes exactly one
+		// Registered-command refresh in the current Workspace; failure stays
+		// visible with no automatic refresh or repetition.
+		if msg.Err != nil {
+			l.phase = phaseIdle
+			l.err = msg.Err
+			l.actionErr = true
+			return l, nil
+		}
+		l.phase = phaseRefreshing
+		l.err = nil
+		l.actionErr = false
+		return l, l.refreshCmd()
 	case ui.UpdateMsg[[]list.Item]:
 		l.phase = phaseIdle
 		l.err = nil
@@ -156,10 +182,17 @@ func (l *List) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return l, cmd
 }
 
-// updateKey dispatches key input in the settled order: ctrl+c, then the
-// confirmation matrix, then busy-phase serialization, then Profile keys, then
-// core defaults, then Bubbles defaults.
+// updateKey dispatches key input in the settled order: handoff input
+// ownership, then ctrl+c, then the confirmation matrix, then busy-phase
+// serialization, then Profile keys, then core defaults, then Bubbles defaults.
 func (l *List) updateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if l.phase == phaseHandoff {
+		// During handoff the interactive child owns terminal input and its
+		// own lifecycle: the List processes no Profile, action, refresh,
+		// help, navigation, or quit keys. q and ctrl+c belong to the child
+		// terminal session, and List cleanup never cancels the child.
+		return l, nil
+	}
 	if msg.String() == "ctrl+c" {
 		l.cancel()
 		return l, tea.Quit
@@ -243,17 +276,12 @@ func (l *List) confirmPending() (tea.Model, tea.Cmd) {
 // executePlan runs a prepared Plan through the existing execution paths:
 // Move Plans update the logical Workspace, external Plans run in the
 // background through the Runner in the current Workspace directory, and
-// interactive Plans hit the gate that the terminal Handoff ticket replaces.
+// interactive Plans yield the terminal through the Handoff adapter.
 // Confirmation composes with these paths without changing their success
 // refresh or failure behavior.
 func (l *List) executePlan(plan action.Plan) (tea.Model, tea.Cmd) {
 	if plan.Kind() == action.Move {
 		return l.startMove(plan.Target())
-	}
-	if plan.Interactive() {
-		l.phase = phaseIdle
-		l.setActionError(errors.New("interactive actions are not supported yet"))
-		return l, nil
 	}
 	cmd, err := command.New(plan.Argv()...)
 	if err != nil {
@@ -261,10 +289,25 @@ func (l *List) executePlan(plan action.Plan) (tea.Model, tea.Cmd) {
 		l.setActionError(err)
 		return l, nil
 	}
+	cmd = cmd.WithDir(l.workspace.Dir())
+	if plan.Interactive() {
+		return l.startHandoff(cmd)
+	}
 	l.phase = phaseRunning
 	l.err = nil
 	l.actionErr = false
-	return l, l.runCmd(cmd.WithDir(l.workspace.Dir()))
+	return l, l.runCmd(cmd)
+}
+
+// startHandoff yields the terminal to the interactive child through the
+// Handoff adapter. During the handoff phase the child owns terminal input
+// and its own lifecycle, so List cleanup never cancels it; completion is
+// reported as a HandoffDoneMsg only after the terminal is restored.
+func (l *List) startHandoff(cmd command.Cmd) (tea.Model, tea.Cmd) {
+	l.phase = phaseHandoff
+	l.err = nil
+	l.actionErr = false
+	return l, l.handoff.HandOff(cmd)
 }
 
 // startMove runs a Move against the logical Workspace. Success produces

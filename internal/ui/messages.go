@@ -12,5 +12,13 @@ type ActionErrorMsg struct{ Err error }
 // Registered-command refresh with no success popup.
 type ActionSucceededMsg struct{}
 
+// HandoffDoneMsg reports a completed terminal Handoff. The Handoff adapter
+// produces it only after the terminal is restored, and it carries the
+// interactive child's exit result: a nil Err is a successful Interactive
+// action, a non-nil Err is the visible action failure. It is distinct from
+// ActionSucceededMsg and ActionErrorMsg so handoff completion is never
+// confused with background completion.
+type HandoffDoneMsg struct{ Err error }
+
 // UpdateMsg carries generic value updates such as refreshed Rows.
 type UpdateMsg[T any] struct{ Value T }

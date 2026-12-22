@@ -248,37 +248,6 @@ func TestListMovePreparationErrorsRunNothing(t *testing.T) {
 	}
 }
 
-// TestListMoveConfirmationGateRemains proves the ticket-12 confirmation gate
-// still applies to Moves: a confirmed Move fails visibly and changes nothing.
-func TestListMoveConfirmationGateRemains(t *testing.T) {
-	root := t.TempDir()
-	sub := filepath.Join(root, "sub")
-	if err := os.Mkdir(sub, 0o755); err != nil {
-		t.Fatalf("Mkdir() error = %v", err)
-	}
-	runner := &recordingRunner{}
-	profile := config.Profile{Name: "ls", KeyBindings: []config.KeyBinding{
-		{Key: "u", Command: "cd $0", Confirm: true},
-	}}
-	model, ws := newMoveList(t, runner, root, profile, "sub")
-	capturesBefore := len(runner.capturedCommands())
-
-	updated, cmd := pressKey(model, keyRunes('u'))
-	model = updated
-	if cmd != nil {
-		t.Errorf("Update(u) command = %v, want no operation while confirmation is unsupported", cmd)
-	}
-	if got := ws.Dir(); got != root {
-		t.Errorf("Workspace Dir() = %q, want the previous directory %q unchanged", got, root)
-	}
-	if got := len(runner.capturedCommands()); got != capturesBefore {
-		t.Errorf("captures grew to %d, want no refresh", got)
-	}
-	if got := model.View(); !strings.Contains(got, "confirmation") {
-		t.Errorf("View() = %q, want the visible confirmation gate", got)
-	}
-}
-
 // TestListWithoutInjectedWorkspaceRefreshesInInvocationDirectory pins the
 // compatibility wrapper: existing callers that inject no Workspace get one
 // rooted at the invocation directory.

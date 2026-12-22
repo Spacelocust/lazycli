@@ -3,11 +3,14 @@ package models
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"strings"
 
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/Spacelocust/lazycli/internal/action"
 	"github.com/Spacelocust/lazycli/internal/command"
@@ -25,8 +28,18 @@ type phase int
 const (
 	phaseIdle phase = iota
 	phaseRefreshing
+	phaseConfirming
 	phaseRunning
 )
+
+// pendingAction is the frozen selected Row and prepared Plan behind the
+// confirmation modal. While confirmation is pending neither can change: the
+// List consumes every key except the confirmation matrix and ctrl+c, and
+// approval executes exactly this Plan.
+type pendingAction struct {
+	row  action.Row
+	plan action.Plan
+}
 
 // Deps are the List's injected dependencies: the Registered command used for
 // refreshes, the Profile whose Key bindings dispatch Actions, the Runner that
@@ -50,8 +63,11 @@ type List struct {
 	workspace   *workspace.Workspace
 	linesToSkip int
 	phase       phase
+	pending     *pendingAction
 	err         error
 	actionErr   bool
+	width       int
+	height      int
 	ctx         context.Context
 	cancel      context.CancelFunc
 }
@@ -90,6 +106,8 @@ func NewList(deps Deps) *List {
 		runner:      deps.Runner,
 		workspace:   ws,
 		linesToSkip: deps.LinesToSkip,
+		width:       initialWidth,
+		height:      initialHeight,
 		ctx:         ctx,
 		cancel:      cancel,
 	}
@@ -126,6 +144,8 @@ func (l *List) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		l.list.SetWidth(msg.Width)
 		l.list.SetHeight(max(msg.Height-shortHelpHeight, 1))
 		l.helpWidth = max(msg.Width-shortHelpPadding, 0)
+		l.width = msg.Width
+		l.height = msg.Height
 		return l, nil
 	case tea.KeyMsg:
 		return l.updateKey(msg)
@@ -136,12 +156,30 @@ func (l *List) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return l, cmd
 }
 
-// updateKey dispatches key input in the settled order: ctrl+c, then busy-phase
-// serialization, then Profile keys, then core defaults, then Bubbles defaults.
+// updateKey dispatches key input in the settled order: ctrl+c, then the
+// confirmation matrix, then busy-phase serialization, then Profile keys, then
+// core defaults, then Bubbles defaults.
 func (l *List) updateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if msg.String() == "ctrl+c" {
 		l.cancel()
 		return l, tea.Quit
+	}
+	if l.phase == phaseConfirming {
+		switch msg.String() {
+		case "y", "enter":
+			return l.confirmPending()
+		case "n", "esc":
+			// Cancellation performs no operation or refresh and returns to
+			// the unchanged idle List, error state included.
+			l.pending = nil
+			l.phase = phaseIdle
+			return l, nil
+		default:
+			// q, action, refresh, help, and navigation keys are all ignored
+			// while confirmation is pending: the frozen Row and Plan cannot
+			// change and no duplicate operation can start.
+			return l, nil
+		}
 	}
 	if l.phase == phaseIdle {
 		if entry, ok := l.actions.ActionFor(msg); ok {
@@ -171,10 +209,11 @@ func (l *List) updateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return l, cmd
 }
 
-// startAction prepares the Action for the selected Row and runs it. External
-// Plans run in the background through the Runner in the current Workspace
-// directory; Move Plans update the logical Workspace. Preparation failures
-// and not-yet-supported operation kinds fail visibly and perform no operation.
+// startAction prepares the Action for the selected Row. A binding with
+// confirmation enabled freezes the selected Row and prepared Plan behind the
+// centered modal and runs nothing until approval; any other binding executes
+// the Plan immediately. Preparation failures fail visibly and perform no
+// operation.
 func (l *List) startAction(entry keys.Entry) (tea.Model, tea.Cmd) {
 	row, selected := l.selectedRow()
 	plan, err := action.Prepare(action.Binding{Command: entry.Command, Interactive: entry.Interactive}, row, selected)
@@ -183,18 +222,42 @@ func (l *List) startAction(entry keys.Entry) (tea.Model, tea.Cmd) {
 		return l, nil
 	}
 	if entry.Confirm {
-		l.setActionError(errors.New("action confirmation is not supported yet"))
+		l.pending = &pendingAction{row: row, plan: plan}
+		l.phase = phaseConfirming
 		return l, nil
 	}
+	return l.executePlan(plan)
+}
+
+// confirmPending executes the frozen Plan behind the confirmation modal.
+func (l *List) confirmPending() (tea.Model, tea.Cmd) {
+	if l.pending == nil {
+		l.phase = phaseIdle
+		return l, nil
+	}
+	pending := l.pending
+	l.pending = nil
+	return l.executePlan(pending.plan)
+}
+
+// executePlan runs a prepared Plan through the existing execution paths:
+// Move Plans update the logical Workspace, external Plans run in the
+// background through the Runner in the current Workspace directory, and
+// interactive Plans hit the gate that the terminal Handoff ticket replaces.
+// Confirmation composes with these paths without changing their success
+// refresh or failure behavior.
+func (l *List) executePlan(plan action.Plan) (tea.Model, tea.Cmd) {
 	if plan.Kind() == action.Move {
 		return l.startMove(plan.Target())
 	}
 	if plan.Interactive() {
+		l.phase = phaseIdle
 		l.setActionError(errors.New("interactive actions are not supported yet"))
 		return l, nil
 	}
 	cmd, err := command.New(plan.Argv()...)
 	if err != nil {
+		l.phase = phaseIdle
 		l.setActionError(err)
 		return l, nil
 	}
@@ -256,6 +319,9 @@ func (l *List) runCmd(cmd command.Cmd) tea.Cmd {
 }
 
 func (l *List) View() string {
+	if l.phase == phaseConfirming && l.pending != nil {
+		return l.confirmView()
+	}
 	if l.err != nil {
 		if l.actionErr {
 			return "Action error: " + l.err.Error() + "\n\nPress r to refresh, q to quit."
@@ -263,6 +329,18 @@ func (l *List) View() string {
 		return "Error: " + l.err.Error() + "\n\nPress r to retry, q to quit."
 	}
 	return l.list.View() + "\n" + ui.HelpStyle.Render(l.shortHelpLine())
+}
+
+// confirmView renders the centered confirmation modal: the frozen selected
+// Row, the frozen Plan's exact operation, and the settled key instructions.
+func (l *List) confirmView() string {
+	operation := strings.Join(l.pending.plan.Argv(), " ")
+	if l.pending.plan.Kind() == action.Move {
+		operation = "cd " + l.pending.plan.Target()
+	}
+	content := fmt.Sprintf("Confirm action\n\nRow: %s\nCommand: %s\n\ny/enter confirm • n/esc cancel • q ignored • ctrl+c quit",
+		l.pending.row, operation)
+	return lipgloss.Place(l.width, l.height, lipgloss.Center, lipgloss.Center, ui.ConfirmStyle.Render(content))
 }
 
 // refreshCmd runs one Registered-command refresh in the current logical

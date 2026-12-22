@@ -221,7 +221,6 @@ func TestListPreparationErrorsAreVisibleAndRunNothing(t *testing.T) {
 		{name: "ambiguous trailing prefix", binding: config.KeyBinding{Key: "d", Command: "open $1"}, rows: []string{"a  b"}, want: "ambiguous"},
 		{name: "empty trailing capture", binding: config.KeyBinding{Key: "d", Command: "open $0"}, rows: []string{""}, want: "empty"},
 		{name: "invalid Move form", binding: config.KeyBinding{Key: "d", Command: "cd foo"}, rows: []string{"one"}, want: "Move"},
-		{name: "confirmation gate", binding: config.KeyBinding{Key: "d", Command: "cp $0 /tmp", Confirm: true}, rows: []string{"one"}, want: "confirmation"},
 		{name: "interactive gate", binding: config.KeyBinding{Key: "d", Command: "top", Interactive: true}, rows: []string{"one"}, want: "interactive"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -2,6 +2,8 @@ package models_test
 
 import (
 	"context"
+	"errors"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +20,7 @@ import (
 type recordingRunner struct {
 	mu          sync.Mutex
 	runCommands []string
+	runArgv     [][]string
 	captures    []string
 	lines       []string
 	runErr      error
@@ -28,6 +31,7 @@ func (r *recordingRunner) Run(_ context.Context, c command.Cmd) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.runCommands = append(r.runCommands, c.String())
+	r.runArgv = append(r.runArgv, c.Args())
 	return r.runErr
 }
 
@@ -42,6 +46,17 @@ func (r *recordingRunner) runs() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return append([]string(nil), r.runCommands...)
+}
+
+// runArgs returns the exact direct-argv entries of every recorded Run call.
+func (r *recordingRunner) runArgs() [][]string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([][]string, len(r.runArgv))
+	for i, args := range r.runArgv {
+		out[i] = append([]string(nil), args...)
+	}
+	return out
 }
 
 func (r *recordingRunner) capturedCommands() []string {
@@ -185,7 +200,8 @@ func TestListPreparationErrorsAreVisibleAndRunNothing(t *testing.T) {
 		{name: "no selection", binding: config.KeyBinding{Key: "d", Command: "cp $0 /tmp"}, want: "no row selected"},
 		{name: "invalid grammar", binding: config.KeyBinding{Key: "d", Command: "a | b"}, rows: []string{"one"}, want: "|"},
 		{name: "missing field", binding: config.KeyBinding{Key: "d", Command: "cp $3 /tmp"}, rows: []string{"one"}, want: "field"},
-		{name: "trailing placeholder", binding: config.KeyBinding{Key: "d", Command: "open $0"}, rows: []string{"one"}, want: "trailing placeholder"},
+		{name: "ambiguous trailing prefix", binding: config.KeyBinding{Key: "d", Command: "open $1"}, rows: []string{"a  b"}, want: "ambiguous"},
+		{name: "empty trailing capture", binding: config.KeyBinding{Key: "d", Command: "open $0"}, rows: []string{""}, want: "empty"},
 		{name: "Move", binding: config.KeyBinding{Key: "d", Command: "cd $0"}, rows: []string{"one"}, want: "Move"},
 		{name: "confirmation gate", binding: config.KeyBinding{Key: "d", Command: "cp $0 /tmp", Confirm: true}, rows: []string{"one"}, want: "confirmation"},
 		{name: "interactive gate", binding: config.KeyBinding{Key: "d", Command: "top", Interactive: true}, rows: []string{"one"}, want: "interactive"},
@@ -194,6 +210,7 @@ func TestListPreparationErrorsAreVisibleAndRunNothing(t *testing.T) {
 			runner := &recordingRunner{}
 			profile := config.Profile{Name: "ls", KeyBindings: []config.KeyBinding{test.binding}}
 			model := newActionList(t, runner, profile, test.rows...)
+			capturesBefore := len(runner.capturedCommands())
 
 			_, cmd := pressKey(model, keyRunes('d'))
 			if cmd != nil {
@@ -202,9 +219,125 @@ func TestListPreparationErrorsAreVisibleAndRunNothing(t *testing.T) {
 			if got := runner.runs(); len(got) != 0 {
 				t.Errorf("runs = %q, want no action on preparation failure", got)
 			}
+			if got := len(runner.capturedCommands()); got != capturesBefore {
+				t.Errorf("captures grew from %d to %d on preparation failure, want no refresh", capturesBefore, got)
+			}
 			if got := model.View(); !strings.Contains(got, test.want) {
 				t.Errorf("View() = %q, want a visible preparation error containing %q", got, test.want)
 			}
 		})
+	}
+}
+
+// TestListTrailingPlaceholderActionReceivesExactCapturedArgument proves through
+// the public List seam with a fake Runner that a background action receives
+// the exact captured Trailing placeholder argument, spaces intact, as one
+// direct-argv entry.
+func TestListTrailingPlaceholderActionReceivesExactCapturedArgument(t *testing.T) {
+	t.Run("final zero passes the whole raw Row as one argument", func(t *testing.T) {
+		runner := &recordingRunner{}
+		profile := config.Profile{Name: "ls", KeyBindings: []config.KeyBinding{
+			{Key: "o", Command: "open $0"},
+		}}
+		model := newActionList(t, runner, profile, "my  file.txt")
+
+		_, runCmd := pressKey(model, keyRunes('o'))
+		if runCmd == nil {
+			t.Fatal("Update(o) command = nil, want action command")
+		}
+		succeeded := runCmd()
+		if succeeded != (ui.ActionSucceededMsg{}) {
+			t.Fatalf("action message = %#v, want ui.ActionSucceededMsg", succeeded)
+		}
+		wantArgs := []string{"my  file.txt"}
+		if got := runner.runArgs(); len(got) != 1 || !reflect.DeepEqual(got[0], wantArgs) {
+			t.Errorf("run argv = %q, want exactly one action with the exact captured argument %q", got, wantArgs)
+		}
+
+		updated, refreshCmd := model.Update(succeeded)
+		if refreshCmd == nil {
+			t.Fatal("Update(ActionSucceededMsg) command = nil, want exactly one refresh")
+		}
+		model = updated.(*models.List)
+		model.Update(refreshCmd())
+		if got := runner.runs(); len(got) != 1 {
+			t.Errorf("runs = %q, want exactly one action run and no repetition", got)
+		}
+		if got := len(runner.capturedCommands()); got != 2 {
+			t.Errorf("captures = %d, want the setup refresh plus exactly one Registered-command refresh", got)
+		}
+	})
+
+	t.Run("final field passes the raw remainder as one argument", func(t *testing.T) {
+		runner := &recordingRunner{}
+		profile := config.Profile{Name: "ls", KeyBindings: []config.KeyBinding{
+			{Key: "o", Command: "mv $0 $1"},
+		}}
+		model := newActionList(t, runner, profile, "a b  c")
+
+		_, runCmd := pressKey(model, keyRunes('o'))
+		if runCmd == nil {
+			t.Fatal("Update(o) command = nil, want action command")
+		}
+		if msg := runCmd(); msg != (ui.ActionSucceededMsg{}) {
+			t.Fatalf("action message = %#v, want ui.ActionSucceededMsg", msg)
+		}
+		wantArgs := []string{"a", "b  c"}
+		if got := runner.runArgs(); len(got) != 1 || !reflect.DeepEqual(got[0], wantArgs) {
+			t.Errorf("run argv = %q, want exactly one action with earlier single field and raw remainder %q", got, wantArgs)
+		}
+	})
+}
+
+// TestListTrailingPlaceholderFailureNeverRefreshesOrRepeats proves that a
+// failed background action with a captured Trailing placeholder argument
+// stays visible without an automatic refresh or repetition, and that r
+// refreshes only.
+func TestListTrailingPlaceholderFailureNeverRefreshesOrRepeats(t *testing.T) {
+	runner := &recordingRunner{runErr: errors.New("boom")}
+	profile := config.Profile{Name: "ls", KeyBindings: []config.KeyBinding{
+		{Key: "o", Command: "open $0"},
+	}}
+	model := newActionList(t, runner, profile, "my file.txt")
+	capturesBefore := len(runner.capturedCommands())
+
+	_, runCmd := pressKey(model, keyRunes('o'))
+	if runCmd == nil {
+		t.Fatal("Update(o) command = nil, want action command")
+	}
+	failed := runCmd()
+	if _, ok := failed.(ui.ActionErrorMsg); !ok {
+		t.Fatalf("action message = %#v, want ui.ActionErrorMsg", failed)
+	}
+
+	updated, cmd := model.Update(failed)
+	if cmd != nil {
+		t.Error("Update(ActionErrorMsg) returned a command, want no automatic refresh or repetition")
+	}
+	model = updated.(*models.List)
+	if got := len(runner.capturedCommands()); got != capturesBefore {
+		t.Errorf("captures grew to %d after action failure, want no automatic refresh", got)
+	}
+	if got := runner.runs(); len(got) != 1 {
+		t.Errorf("runs = %q, want the failed action to never repeat", got)
+	}
+	wantArgs := []string{"my file.txt"}
+	if got := runner.runArgs(); len(got) != 1 || !reflect.DeepEqual(got[0], wantArgs) {
+		t.Errorf("run argv = %q, want the exact captured argument %q", got, wantArgs)
+	}
+	if view := model.View(); !strings.Contains(view, "Action error") || !strings.Contains(view, "boom") {
+		t.Errorf("View() = %q, want the visible action failure", view)
+	}
+
+	_, refreshCmd := pressKey(model, keyRunes('r'))
+	if refreshCmd == nil {
+		t.Fatal("Update(r) command = nil, want refresh-only retry")
+	}
+	model.Update(refreshCmd())
+	if got := runner.runs(); len(got) != 1 {
+		t.Errorf("runs = %q after r, want r to never repeat the action", got)
+	}
+	if got := len(runner.capturedCommands()); got != capturesBefore+1 {
+		t.Errorf("captures = %d after r, want exactly one refresh", got)
 	}
 }

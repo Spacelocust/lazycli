@@ -9,6 +9,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Binding is the static part of a Key binding that grammar validation and
@@ -61,11 +63,15 @@ func (p Plan) Interactive() bool { return p.interactive }
 
 // Prepare validates a Key binding against a selected Row and returns the
 // resulting external Plan. The selected flag distinguishes an empty selected
-// Row from no selection. Error precedence is no selection, then invalid
-// grammar or Move form, then missing field. Preparation failures perform no
-// operation. Move Plans and final-argument Trailing placeholder capture are
-// delivered separately; until then they fail visibly rather than running with
-// incorrect single-field semantics.
+// Row from no selection. A Placeholder in the final command argument is a
+// Trailing placeholder: it captures the original Row substring from the
+// start of field N through the end as one argument, preserving repeated,
+// internal, and trailing spaces; a final $0 starts at the Row start. Earlier
+// Placeholders remain single whitespace-separated fields. Error precedence
+// is no selection, then invalid grammar or Move form, then missing field or
+// empty capture, then ambiguous whitespace. Preparation failures perform no
+// operation. Move Plans are delivered separately; until then they fail
+// visibly rather than running cd as an external command.
 func Prepare(binding Binding, row Row, selected bool) (Plan, error) {
 	if !selected {
 		return Plan{}, errors.New("no row selected")
@@ -77,7 +83,8 @@ func Prepare(binding Binding, row Row, selected bool) (Plan, error) {
 	if parsed.move {
 		return Plan{}, errors.New("Move actions are not supported yet")
 	}
-	fields := strings.Fields(string(row))
+	raw := string(row)
+	spans := scanFields(raw)
 	argv := make([]string, len(parsed.argv))
 	for i, arg := range parsed.argv {
 		index := parsed.placeholders[i]
@@ -86,14 +93,88 @@ func Prepare(binding Binding, row Row, selected bool) (Plan, error) {
 			continue
 		}
 		if i == len(parsed.argv)-1 {
-			return Plan{}, fmt.Errorf("trailing placeholder $%d is not supported yet", index)
+			capture, err := trailingCapture(raw, spans, index)
+			if err != nil {
+				return Plan{}, err
+			}
+			argv[i] = capture
+			continue
 		}
-		if index >= len(fields) {
+		if index >= len(spans) {
 			return Plan{}, fmt.Errorf("row has no field %d", index)
 		}
-		argv[i] = fields[index]
+		argv[i] = spans[index].text
 	}
 	return Plan{kind: External, argv: argv, interactive: parsed.interactive}, nil
+}
+
+// fieldSpan is one whitespace-separated field of a Row together with its
+// byte offset, so a Trailing placeholder can capture the original Row
+// substring instead of a normalized field.
+type fieldSpan struct {
+	text  string
+	start int
+}
+
+// scanFields splits a raw Row into its whitespace-separated fields, keeping
+// each field's byte offset. It follows strings.Fields semantics.
+func scanFields(raw string) []fieldSpan {
+	var spans []fieldSpan
+	for i := 0; i < len(raw); {
+		r, size := utf8.DecodeRuneInString(raw[i:])
+		if unicode.IsSpace(r) {
+			i += size
+			continue
+		}
+		start := i
+		for i < len(raw) {
+			r, size = utf8.DecodeRuneInString(raw[i:])
+			if unicode.IsSpace(r) {
+				break
+			}
+			i += size
+		}
+		spans = append(spans, fieldSpan{text: raw[start:i], start: start})
+	}
+	return spans
+}
+
+// trailingCapture returns the original Row substring from the start of field
+// index through the end of the Row as one direct-argv argument, preserving
+// repeated, internal, and trailing spaces exactly. A final $0 starts at the
+// Row start, preserving leading whitespace. For non-zero fields the
+// whitespace prefix before the field must be a single whitespace character: a
+// multi-space prefix is ambiguous about where the remainder starts and fails
+// closed with a visible error instead of guessing.
+func trailingCapture(raw string, spans []fieldSpan, index int) (string, error) {
+	if index == 0 {
+		if strings.TrimSpace(raw) == "" {
+			return "", fmt.Errorf("trailing placeholder $%d capture is empty", index)
+		}
+		return raw, nil
+	}
+	if index >= len(spans) {
+		return "", fmt.Errorf("row has no field %d", index)
+	}
+	start := spans[index].start
+	if whitespaceRun(raw[:start]) > 1 {
+		return "", fmt.Errorf("trailing placeholder $%d has an ambiguous multi-space prefix", index)
+	}
+	return raw[start:], nil
+}
+
+// whitespaceRun counts the trailing whitespace runes of s.
+func whitespaceRun(s string) int {
+	run := 0
+	for i := len(s); i > 0; {
+		r, size := utf8.DecodeLastRuneInString(s[:i])
+		if !unicode.IsSpace(r) {
+			break
+		}
+		run++
+		i -= size
+	}
+	return run
 }
 
 // parsedBinding is the internal parsed form of a Binding shared by

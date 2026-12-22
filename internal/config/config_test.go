@@ -432,6 +432,26 @@ func TestLoadErrorContext(t *testing.T) {
 			"profiles:\n  - name: a\n  - name: b\n    lines_to_skip: -1\n",
 			[]string{`profile 1 "b"`, `field "lines_to_skip"`, "negative"},
 		},
+		{
+			"shell metacharacter in binding command",
+			"profiles:\n  - name: ls\n  - name: ls -l\n    key_bindings:\n      - key: d\n        command: rm $0 | sh\n",
+			[]string{`profile 1 "ls -l"`, `key binding 0 (key "d")`, `field "command"`, "shell metacharacter"},
+		},
+		{
+			"invalid placeholder in binding command",
+			"profiles:\n  - name: ls\n    key_bindings:\n      - key: d\n        command: echo $00\n",
+			[]string{`profile 0 "ls"`, `key binding 0 (key "d")`, `field "command"`, "leading zeros"},
+		},
+		{
+			"unsupported cd form",
+			"profiles:\n  - name: ls\n    key_bindings:\n      - key: u\n        command: cd foo\n",
+			[]string{`profile 0 "ls"`, `key binding 0 (key "u")`, `field "command"`, "cd $N"},
+		},
+		{
+			"interactive move",
+			"profiles:\n  - name: ls\n    key_bindings:\n      - key: u\n        command: cd $0\n        interactive: true\n",
+			[]string{`profile 0 "ls"`, `key binding 0 (key "u")`, `field "command"`, "interactive"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -470,6 +490,10 @@ func TestLoadReturnsNoPartialConfig(t *testing.T) {
 			"yaml error after valid content",
 			"profiles:\n  - name: a\n    name: b\n",
 		},
+		{
+			"invalid command in second profile",
+			"profiles:\n  - name: a\n    key_bindings:\n      - key: d\n        command: rm $0\n  - name: b\n    key_bindings:\n      - key: e\n        command: echo $00\n",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -502,6 +526,113 @@ func TestLoadFailsFastOnFirstError(t *testing.T) {
 }
 
 func strptr(s string) *string { return &s }
+
+func loadWithCommand(t *testing.T, command, extraBindingLines string) (config.Config, error) {
+	t.Helper()
+	contents := "profiles:\n  - name: ls\n    key_bindings:\n      - key: d\n        command: " +
+		strconv.Quote(command) + "\n" + extraBindingLines
+	return config.Load(writeConfig(t, contents))
+}
+
+func TestLoadAcceptsValidBindingCommands(t *testing.T) {
+	cases := []struct {
+		name       string
+		command    string
+		extraLines string
+	}{
+		{"plain", "ls", ""},
+		{"direct argv", "ls -1 -a", ""},
+		{"placeholder", "rm $0", ""},
+		{"multiple placeholders", "cp $0 $1", ""},
+		{"repeated placeholder", "echo $0 $0", ""},
+		{"max index", "echo $2147483647", ""},
+		{"glob literal", "rm *", ""},
+		{"glob inside argument", "echo foo*bar", ""},
+		{"question mark literal", "echo ?", ""},
+		{"move", "cd $0", ""},
+		{"confirmed move", "cd $8", "        confirm: true\n"},
+		{"interactive external", "vim $0", "        interactive: true\n"},
+		{"cd-prefixed external", "cdx $0", ""},
+		{"uppercase CD external", "CD $0", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := loadWithCommand(t, tc.command, tc.extraLines)
+			if err != nil {
+				t.Fatalf("Load() error = %v, want success for command %q", err, tc.command)
+			}
+			if got.Profiles[0].KeyBindings[0].Command != tc.command {
+				t.Errorf("Command = %q, want %q", got.Profiles[0].KeyBindings[0].Command, tc.command)
+			}
+		})
+	}
+}
+
+func TestLoadRejectsInvalidBindingCommands(t *testing.T) {
+	commands := []string{
+		"", "   ",
+		"a | b", "a & b", "a ; b", "a < b", "a > b",
+		"rm `x`", "it's", `say "hi"`, `a \ b`,
+		"echo $", "echo $$", "echo $x", "echo $-1", "echo ${0}",
+		"echo $0a", "echo a$0", "echo $0$1",
+		"echo $00", "echo $01", "echo $2147483648", "echo $99999999999999999999",
+		"cd", "cd foo", "cd $0 extra", "cd $0 $1",
+	}
+	for _, command := range commands {
+		t.Run(strconv.Quote(command), func(t *testing.T) {
+			if _, err := loadWithCommand(t, command, ""); err == nil {
+				t.Errorf("Load() error = nil, want rejection of command %q", command)
+			}
+		})
+	}
+}
+
+func TestLoadRejectsInteractiveMove(t *testing.T) {
+	_, err := loadWithCommand(t, "cd $0", "        interactive: true\n")
+	if err == nil {
+		t.Fatal("Load() error = nil, want interactive Move rejection")
+	}
+	for _, want := range []string{`field "command"`, "interactive"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("Load() error = %q, want it to contain %q", err.Error(), want)
+		}
+	}
+}
+
+func TestLoadDoesNotApplyActionGrammarToRegisteredCommands(t *testing.T) {
+	contents := "profiles:\n  - name: quoted\n    registered_commands:\n" +
+		"      - 'echo \"hi\"'\n      - 'ls | wc'\n"
+	got, err := config.Load(writeConfig(t, contents))
+	if err != nil {
+		t.Fatalf("Load() error = %v, want registered commands to keep their existing matching rules", err)
+	}
+	for _, invocation := range []string{`echo "hi"`, "ls | wc"} {
+		profile, err := got.ProfileFor(invocation)
+		if err != nil {
+			t.Errorf("ProfileFor(%q) error = %v, want match", invocation, err)
+			continue
+		}
+		if profile.Name != "quoted" {
+			t.Errorf("ProfileFor(%q) profile = %q, want %q", invocation, profile.Name, "quoted")
+		}
+	}
+}
+
+func TestLoadFailsFastOnFirstInvalidCommand(t *testing.T) {
+	contents := "profiles:\n  - name: a\n    key_bindings:\n" +
+		"      - key: d\n        command: echo $00\n" +
+		"      - key: pgdn\n        command: rm $0\n"
+	_, err := config.Load(writeConfig(t, contents))
+	if err == nil {
+		t.Fatal("Load() error = nil, want an error")
+	}
+	if !strings.Contains(err.Error(), `key binding 0 (key "d")`) {
+		t.Errorf("Load() error = %q, want the first error (binding 0 command)", err.Error())
+	}
+	if strings.Contains(err.Error(), "pgdn") {
+		t.Errorf("Load() error = %q, want only the first error reported", err.Error())
+	}
+}
 
 func TestLoadPreservesCurrentConfig(t *testing.T) {
 	got, err := config.Load(filepath.Join("..", "..", "config.yml"))

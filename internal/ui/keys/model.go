@@ -1,50 +1,73 @@
 package keys
 
 import (
+	"strings"
+
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/Spacelocust/lazycli/internal/config"
 )
 
-// Entry is one Profile Key binding with the metadata action dispatch,
-// confirmation, and help need.
+// Kind classifies a merged help entry by its source.
+type Kind int
+
+const (
+	// KindCore marks a core default entry (refresh, help, quit).
+	KindCore Kind = iota
+	// KindBubbles marks a Bubbles list default entry.
+	KindBubbles
+	// KindProfile marks a Profile Key binding entry.
+	KindProfile
+)
+
+// Entry is one merged help entry with the metadata action dispatch,
+// confirmation, and help need. Default entries carry no Command; Profile
+// entries carry their Key binding's command and confirmation metadata.
 type Entry struct {
 	Binding     key.Binding
 	Label       string
 	Command     string
 	Confirm     bool
 	Interactive bool
+	Kind        Kind
 }
 
-// Model matches Profile Key bindings for action dispatch. The List checks
-// Profile action matching before core defaults and Bubbles defaults.
+// Model matches Profile Key bindings for action dispatch and supplies the
+// merged help entries. Profile action matching precedes core defaults and
+// Bubbles defaults.
 type Model struct {
 	actions []Entry
+	merged  []Entry
 }
 
-// NewModel builds the action-matching model for a Profile's Key bindings in
-// config order.
-func NewModel(profile config.Profile) Model {
+// NewModel merges the Profile's Key bindings into the default entries.
+// Duplicate defaults are coalesced per key before Profile merging. A Profile
+// key that conflicts with a default group removes only that key from the
+// group, updates the group's key text, and takes the group's merge slot;
+// Profile entries that claim no default key append in config order.
+func NewModel(profile config.Profile, defaults []Entry) Model {
+	merged := coalesceDefaults(defaults)
 	m := Model{}
+	var fresh []Entry
 	for _, binding := range profile.KeyBindings {
-		label := ""
-		if binding.Label != nil {
-			label = *binding.Label
+		entry := newProfileEntry(binding)
+		m.actions = append(m.actions, entry)
+		slot := claimSlot(merged, binding.Key)
+		if slot < 0 {
+			fresh = append(fresh, entry)
+			continue
 		}
-		m.actions = append(m.actions, Entry{
-			Binding:     key.NewBinding(key.WithKeys(binding.Key), key.WithHelp(binding.Key, label)),
-			Label:       label,
-			Command:     binding.Command,
-			Confirm:     binding.Confirm,
-			Interactive: binding.Interactive,
-		})
+		merged = removeKey(merged, slot, binding.Key)
+		merged = insertEntry(merged, slot, entry)
 	}
+	m.merged = append(merged, fresh...)
 	return m
 }
 
 // ActionFor returns the Profile Key binding matching the key message, if any.
-// Matching is case-sensitive and uses the exact Bubble Tea key names.
+// Matching is case-sensitive, uses the exact Bubble Tea key names, and
+// considers Profile actions only, never default entries.
 func (m Model) ActionFor(msg tea.KeyMsg) (Entry, bool) {
 	for _, entry := range m.actions {
 		if key.Matches(msg, entry.Binding) {
@@ -52,4 +75,140 @@ func (m Model) ActionFor(msg tea.KeyMsg) (Entry, bool) {
 		}
 	}
 	return Entry{}, false
+}
+
+// ShortHelp returns the core and Profile entry bindings in merged order for
+// the idle short help line. Bubbles defaults are documented in full help
+// only, and filtering never reorders the remaining entries.
+func (m Model) ShortHelp() []key.Binding {
+	var bindings []key.Binding
+	for _, e := range m.merged {
+		if e.Kind == KindBubbles {
+			continue
+		}
+		bindings = append(bindings, e.Binding)
+	}
+	return bindings
+}
+
+// FullHelp returns every merged entry in merged order: core defaults, remaining
+// Bubbles defaults in KeyMap order, then Profile entries with conflicts in
+// their default slots and new entries in config order.
+func (m Model) FullHelp() []Entry {
+	return append([]Entry(nil), m.merged...)
+}
+
+// coalesceDefaults claims each default key for the first group that has it,
+// strips claimed keys from later groups, and drops groups left empty or
+// without help text.
+func coalesceDefaults(defaults []Entry) []Entry {
+	claimed := make(map[string]bool)
+	merged := make([]Entry, 0, len(defaults))
+	for _, e := range defaults {
+		if e.Binding.Help().Desc == "" {
+			continue
+		}
+		var keys []string
+		for _, k := range e.Binding.Keys() {
+			if claimed[k] {
+				continue
+			}
+			claimed[k] = true
+			keys = append(keys, k)
+		}
+		if len(keys) == 0 {
+			continue
+		}
+		merged = append(merged, withKeys(e, keys))
+	}
+	return merged
+}
+
+// claimSlot returns the index of the merged group currently claiming key k.
+func claimSlot(entries []Entry, k string) int {
+	for i, e := range entries {
+		for _, ek := range e.Binding.Keys() {
+			if ek == k {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// removeKey removes key k from the group at slot, updating its key text, and
+// drops the group when no keys remain.
+func removeKey(entries []Entry, slot int, k string) []Entry {
+	e := entries[slot]
+	keys := make([]string, 0, len(e.Binding.Keys()))
+	for _, ek := range e.Binding.Keys() {
+		if ek != k {
+			keys = append(keys, ek)
+		}
+	}
+	if len(keys) == 0 {
+		return append(entries[:slot], entries[slot+1:]...)
+	}
+	entries[slot] = withKeys(e, keys)
+	return entries
+}
+
+// insertEntry inserts e at slot, shifting the group that held the slot one
+// position later.
+func insertEntry(entries []Entry, slot int, e Entry) []Entry {
+	entries = append(entries, Entry{})
+	copy(entries[slot+1:], entries[slot:])
+	entries[slot] = e
+	return entries
+}
+
+// withKeys rebuilds the entry binding with the given keys, deriving the help
+// key text from the remaining keys and preserving the enabled state.
+func withKeys(e Entry, keys []string) Entry {
+	b := key.NewBinding(key.WithKeys(keys...), key.WithHelp(helpKeyText(keys), e.Binding.Help().Desc))
+	b.SetEnabled(e.Binding.Enabled())
+	e.Binding = b
+	return e
+}
+
+// newProfileEntry builds the merged entry for one Profile Key binding. Blank
+// labels fall back to the command; other labels remain verbatim.
+func newProfileEntry(binding config.KeyBinding) Entry {
+	label := ""
+	if binding.Label != nil {
+		label = *binding.Label
+	}
+	if strings.TrimSpace(label) == "" {
+		label = binding.Command
+	}
+	keys := []string{binding.Key}
+	return Entry{
+		Binding:     key.NewBinding(key.WithKeys(keys...), key.WithHelp(helpKeyText(keys), label)),
+		Label:       label,
+		Command:     binding.Command,
+		Confirm:     binding.Confirm,
+		Interactive: binding.Interactive,
+		Kind:        KindProfile,
+	}
+}
+
+// helpNames are the display forms used in help key text for named keys.
+// pgdown is the accepted key name; pgdn appears only in help text.
+var helpNames = map[string]string{
+	"up": "↑", "down": "↓", "left": "←", "right": "→",
+	"pgdown": "pgdn",
+}
+
+// helpKeyText derives a group's help key text from its current keys so that
+// removing a conflicting key updates the documented text.
+func helpKeyText(keys []string) string {
+	names := make([]string, len(keys))
+	for i, k := range keys {
+		if name, ok := helpNames[k]; ok {
+			names[i] = name
+		} else {
+			names[i] = k
+		}
+	}
+	return strings.Join(names, "/")
 }

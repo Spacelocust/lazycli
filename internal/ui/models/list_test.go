@@ -1,6 +1,7 @@
 package models_test
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -16,8 +17,16 @@ type fakeRunner struct {
 	err   error
 }
 
-func (f *fakeRunner) CaptureLines(command.Cmd) ([]string, error) {
+func (f *fakeRunner) CaptureLines(_ context.Context, _ command.Cmd) ([]string, error) {
 	return f.lines, f.err
+}
+
+func (f *fakeRunner) Run(_ context.Context, _ command.Cmd) error {
+	return f.err
+}
+
+func newTestList(cmd command.Cmd, runner command.Runner, linesToSkip int) *models.List {
+	return models.NewList(models.Deps{Cmd: cmd, Runner: runner, LinesToSkip: linesToSkip})
 }
 
 func TestListShowsRefreshError(t *testing.T) {
@@ -25,7 +34,7 @@ func TestListShowsRefreshError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	model := models.NewList(cmd, &fakeRunner{err: errors.New("boom")}, 0)
+	model := newTestList(cmd, &fakeRunner{err: errors.New("boom")}, 0)
 
 	updated, updateCmd := model.Update(model.Init()())
 	if updateCmd != nil {
@@ -41,7 +50,7 @@ func TestListErrorViewFitsTerminalAndShowsRetry(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	model := models.NewList(cmd, &fakeRunner{err: errors.New("boom")}, 0)
+	model := newTestList(cmd, &fakeRunner{err: errors.New("boom")}, 0)
 	model.Update(tea.WindowSizeMsg{Width: 40, Height: 5})
 	model.Update(model.Init()())
 
@@ -60,7 +69,7 @@ func TestListRefreshesOnRAndClearsError(t *testing.T) {
 		t.Fatalf("New() error = %v", err)
 	}
 	runner := &fakeRunner{err: errors.New("boom")}
-	model := models.NewList(cmd, runner, 0)
+	model := newTestList(cmd, runner, 0)
 	model.Update(model.Init()())
 
 	runner.err = nil
@@ -92,7 +101,7 @@ func TestListQuitsOnQAndEscape(t *testing.T) {
 			if err != nil {
 				t.Fatalf("New() error = %v", err)
 			}
-			model := models.NewList(cmd, &fakeRunner{}, 0)
+			model := newTestList(cmd, &fakeRunner{}, 0)
 
 			_, quit := model.Update(test.key)
 			if quit == nil {
@@ -110,7 +119,7 @@ func TestListKeepsRowsOpaqueForDeferredActions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	model := models.NewList(cmd, &fakeRunner{lines: []string{"short"}}, 0)
+	model := newTestList(cmd, &fakeRunner{lines: []string{"short"}}, 0)
 	model.Update(model.Init()())
 
 	if _, action := model.Update(tea.KeyMsg{Type: tea.KeyEnter}); action != nil {
@@ -123,7 +132,7 @@ func TestListKeepsFilteringDisabled(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	model := models.NewList(cmd, &fakeRunner{lines: []string{"row"}}, 0)
+	model := newTestList(cmd, &fakeRunner{lines: []string{"row"}}, 0)
 	model.Update(model.Init()())
 	model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 
@@ -137,7 +146,7 @@ func TestListFitsTerminalHeight(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	model := models.NewList(cmd, &fakeRunner{}, 0)
+	model := newTestList(cmd, &fakeRunner{}, 0)
 	model.Update(tea.WindowSizeMsg{Width: 40, Height: 7})
 
 	if got := lipgloss.Height(model.View()); got != 7 {
@@ -150,7 +159,7 @@ func TestListShortHelpIncludesRefresh(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	model := models.NewList(cmd, &fakeRunner{}, 0)
+	model := newTestList(cmd, &fakeRunner{}, 0)
 
 	if got := model.View(); !strings.Contains(got, "refresh") {
 		t.Errorf("View() = %q, want refresh in short help", got)
@@ -163,7 +172,7 @@ func TestListDisplaysRowsAfterSkippedLines(t *testing.T) {
 		t.Fatalf("New() error = %v", err)
 	}
 	runner := &fakeRunner{lines: []string{"total 2", "first", "second"}}
-	model := models.NewList(cmd, runner, 1)
+	model := newTestList(cmd, runner, 1)
 
 	msg := model.Init()()
 	updated, _ := model.Update(msg)

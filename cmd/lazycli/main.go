@@ -33,7 +33,13 @@ func run(args []string) error {
 		return err
 	}
 
-	model := models.NewList(cmd, command.OSRunner{}, profile.LinesToSkip)
+	model := models.NewList(models.Deps{
+		Cmd:         cmd,
+		Profile:     profile,
+		Runner:      command.OSRunner{},
+		LinesToSkip: profile.LinesToSkip,
+	})
+	defer model.Close()
 	program := tea.NewProgram(
 		model,
 		tea.WithAltScreen(),

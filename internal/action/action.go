@@ -42,6 +42,9 @@ type Kind uint8
 const (
 	// External is a direct-argv command executed against the selected Row.
 	External Kind = iota
+	// Move is an exact cd $N operation that changes the logical Workspace to
+	// its captured target. It cannot be interactive.
+	Move
 )
 
 // Plan is a prepared Action for a selected Row. It is opaque: Prepare is its
@@ -49,29 +52,42 @@ const (
 type Plan struct {
 	kind        Kind
 	argv        []string
+	target      string
 	interactive bool
 }
 
 // Kind returns the operation kind of the Plan.
 func (p Plan) Kind() Kind { return p.kind }
 
-// Argv returns a copy of the Plan's direct argument array.
+// Argv returns a copy of the Plan's direct argument array. It is empty for
+// Move Plans, which expose Target instead.
 func (p Plan) Argv() []string { return append([]string(nil), p.argv...) }
+
+// Target returns the Move Plan's captured directory target. It is empty for
+// external Plans. Relative targets are resolved against the current logical
+// Workspace at execution time, not during preparation.
+func (p Plan) Target() string { return p.target }
 
 // Interactive reports whether the Plan's Action yields the terminal.
 func (p Plan) Interactive() bool { return p.interactive }
 
 // Prepare validates a Key binding against a selected Row and returns the
-// resulting external Plan. The selected flag distinguishes an empty selected
-// Row from no selection. A Placeholder in the final command argument is a
-// Trailing placeholder: it captures the original Row substring from the
-// start of field N through the end as one argument, preserving repeated,
-// internal, and trailing spaces; a final $0 starts at the Row start. Earlier
-// Placeholders remain single whitespace-separated fields. Error precedence
-// is no selection, then invalid grammar or Move form, then missing field or
-// empty capture, then ambiguous whitespace. Preparation failures perform no
-// operation. Move Plans are delivered separately; until then they fail
-// visibly rather than running cd as an external command.
+// resulting Plan. The selected flag distinguishes an empty selected Row from
+// no selection. A Placeholder in the final command argument is a Trailing
+// placeholder: it captures the original Row substring from the start of field
+// N through the end as one argument, preserving repeated, internal, and
+// trailing spaces; a final $0 starts at the Row start. Earlier Placeholders
+// remain single whitespace-separated fields. Error precedence is no
+// selection, then invalid grammar or Move form, then missing field or empty
+// capture, then ambiguous whitespace. Preparation failures perform no
+// operation.
+//
+// An exact cd $N binding prepares a Move Plan whose Target is the captured
+// directory, using the same final-argument Trailing placeholder capture.
+// Move Plans are always non-interactive and carry no external argv. Prepare
+// performs no directory checks: the Workspace resolves relative targets
+// against the current logical directory, requires an existing directory, and
+// updates state at execution time.
 func Prepare(binding Binding, row Row, selected bool) (Plan, error) {
 	if !selected {
 		return Plan{}, errors.New("no row selected")
@@ -80,11 +96,15 @@ func Prepare(binding Binding, row Row, selected bool) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
-	if parsed.move {
-		return Plan{}, errors.New("Move actions are not supported yet")
-	}
 	raw := string(row)
 	spans := scanFields(raw)
+	if parsed.move {
+		target, err := trailingCapture(raw, spans, parsed.placeholders[1])
+		if err != nil {
+			return Plan{}, err
+		}
+		return Plan{kind: Move, target: target}, nil
+	}
 	argv := make([]string, len(parsed.argv))
 	for i, arg := range parsed.argv {
 		index := parsed.placeholders[i]

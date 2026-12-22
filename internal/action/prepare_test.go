@@ -86,19 +86,6 @@ func TestPrepareGrammarPrecedesMissingField(t *testing.T) {
 	}
 }
 
-func TestPrepareRejectsMoveActions(t *testing.T) {
-	// Move Plans and their Workspace execution are delivered by the Move
-	// ticket; preparation must fail visibly instead of running cd as an
-	// external command.
-	_, err := action.Prepare(action.Binding{Command: "cd $0"}, action.Row("row"), true)
-	if err == nil {
-		t.Fatal("Prepare() error = nil, want Move preparation error")
-	}
-	if !strings.Contains(err.Error(), "Move") {
-		t.Errorf("Prepare() error = %q, want it to name Move", err)
-	}
-}
-
 func TestPrepareTrailingPlaceholderCapturesRawRowRemainderAsOneArgument(t *testing.T) {
 	for _, test := range []struct {
 		name    string
@@ -207,7 +194,7 @@ func TestPrepareErrorPrecedenceWithTrailingPlaceholders(t *testing.T) {
 		{name: "no selection precedes ambiguous prefix", binding: action.Binding{Command: "open $1"}, row: "a  b", selected: false, want: "no row selected", notWant: "ambiguous"},
 		{name: "no selection precedes empty capture", binding: action.Binding{Command: "open $0"}, row: "", selected: false, want: "no row selected", notWant: "empty"},
 		{name: "grammar precedes ambiguous prefix", binding: action.Binding{Command: "open $1 | x"}, row: "a  b", selected: true, want: "|", notWant: "ambiguous"},
-		{name: "Move precedes ambiguous prefix", binding: action.Binding{Command: "cd $1"}, row: "a  b", selected: true, want: "Move", notWant: "ambiguous"},
+		{name: "invalid Move form precedes ambiguous prefix", binding: action.Binding{Command: "cd foo"}, row: "a  b", selected: true, want: "cd $N", notWant: "ambiguous"},
 		{name: "missing field precedes ambiguous prefix", binding: action.Binding{Command: "cp $5 $1"}, row: "a  b", selected: true, want: "field", notWant: "ambiguous"},
 		{name: "missing trailing field is not ambiguous", binding: action.Binding{Command: "open $5"}, row: "a  b", selected: true, want: "field", notWant: "ambiguous"},
 		{name: "missing field precedes empty capture", binding: action.Binding{Command: "cp $5 $0"}, row: "", selected: true, want: "field", notWant: "empty"},

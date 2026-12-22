@@ -16,12 +16,14 @@ import (
 )
 
 // recordingRunner is a fake Runner that records the commands it is asked to
-// execute so tests can prove dispatch, argv, and refresh counts.
+// execute so tests can prove dispatch, argv, directories, and refresh counts.
 type recordingRunner struct {
 	mu          sync.Mutex
 	runCommands []string
 	runArgv     [][]string
+	runDirs     []string
 	captures    []string
+	captureDirs []string
 	lines       []string
 	runErr      error
 	captureErr  error
@@ -32,6 +34,7 @@ func (r *recordingRunner) Run(_ context.Context, c command.Cmd) error {
 	defer r.mu.Unlock()
 	r.runCommands = append(r.runCommands, c.String())
 	r.runArgv = append(r.runArgv, c.Args())
+	r.runDirs = append(r.runDirs, c.Dir())
 	return r.runErr
 }
 
@@ -39,6 +42,7 @@ func (r *recordingRunner) CaptureLines(_ context.Context, c command.Cmd) ([]stri
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.captures = append(r.captures, c.String())
+	r.captureDirs = append(r.captureDirs, c.Dir())
 	return r.lines, r.captureErr
 }
 
@@ -63,6 +67,20 @@ func (r *recordingRunner) capturedCommands() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return append([]string(nil), r.captures...)
+}
+
+// runDirectories returns the logical directory of every recorded Run call.
+func (r *recordingRunner) runDirectories() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.runDirs...)
+}
+
+// captureDirectories returns the logical directory of every recorded refresh.
+func (r *recordingRunner) captureDirectories() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.captureDirs...)
 }
 
 func keyRunes(r rune) tea.KeyMsg {
@@ -202,7 +220,7 @@ func TestListPreparationErrorsAreVisibleAndRunNothing(t *testing.T) {
 		{name: "missing field", binding: config.KeyBinding{Key: "d", Command: "cp $3 /tmp"}, rows: []string{"one"}, want: "field"},
 		{name: "ambiguous trailing prefix", binding: config.KeyBinding{Key: "d", Command: "open $1"}, rows: []string{"a  b"}, want: "ambiguous"},
 		{name: "empty trailing capture", binding: config.KeyBinding{Key: "d", Command: "open $0"}, rows: []string{""}, want: "empty"},
-		{name: "Move", binding: config.KeyBinding{Key: "d", Command: "cd $0"}, rows: []string{"one"}, want: "Move"},
+		{name: "invalid Move form", binding: config.KeyBinding{Key: "d", Command: "cd foo"}, rows: []string{"one"}, want: "Move"},
 		{name: "confirmation gate", binding: config.KeyBinding{Key: "d", Command: "cp $0 /tmp", Confirm: true}, rows: []string{"one"}, want: "confirmation"},
 		{name: "interactive gate", binding: config.KeyBinding{Key: "d", Command: "top", Interactive: true}, rows: []string{"one"}, want: "interactive"},
 	} {

@@ -3,6 +3,7 @@ package models
 import (
 	"context"
 	"errors"
+	"os"
 
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/list"
@@ -14,6 +15,7 @@ import (
 	"github.com/Spacelocust/lazycli/internal/ui"
 	"github.com/Spacelocust/lazycli/internal/ui/components"
 	"github.com/Spacelocust/lazycli/internal/ui/keys"
+	"github.com/Spacelocust/lazycli/internal/workspace"
 )
 
 // phase is the explicit List phase machine. Busy phases serialize action and
@@ -27,13 +29,15 @@ const (
 )
 
 // Deps are the List's injected dependencies: the Registered command used for
-// refreshes, the Profile whose Key bindings dispatch Actions, and the Runner
-// that executes both.
+// refreshes, the Profile whose Key bindings dispatch Actions, the Runner that
+// executes both, and the logical Workspace whose directory refreshes and
+// Actions run in.
 type Deps struct {
 	Cmd         command.Cmd
 	Profile     config.Profile
 	Runner      command.Runner
 	LinesToSkip int
+	Workspace   *workspace.Workspace
 }
 
 type List struct {
@@ -42,6 +46,7 @@ type List struct {
 	actions     keys.Model
 	cmd         command.Cmd
 	runner      command.Runner
+	workspace   *workspace.Workspace
 	linesToSkip int
 	phase       phase
 	err         error
@@ -58,6 +63,17 @@ func NewList(deps Deps) *List {
 	l.AdditionalShortHelpKeys = helpKeys
 	l.AdditionalFullHelpKeys = helpKeys
 
+	ws := deps.Workspace
+	if ws == nil {
+		// Compatibility wrapper: existing callers that inject no Workspace get
+		// one rooted at the invocation directory.
+		dir, err := os.Getwd()
+		if err != nil {
+			dir = "."
+		}
+		ws = workspace.New(dir)
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	return &List{
 		list:        l,
@@ -65,6 +81,7 @@ func NewList(deps Deps) *List {
 		actions:     keys.NewModel(deps.Profile),
 		cmd:         deps.Cmd,
 		runner:      deps.Runner,
+		workspace:   ws,
 		linesToSkip: deps.LinesToSkip,
 		ctx:         ctx,
 		cancel:      cancel,
@@ -146,9 +163,10 @@ func (l *List) updateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return l, cmd
 }
 
-// startAction prepares the Action for the selected Row and runs it in the
-// background. Preparation failures and not-yet-supported operation kinds fail
-// visibly and perform no operation.
+// startAction prepares the Action for the selected Row and runs it. External
+// Plans run in the background through the Runner in the current Workspace
+// directory; Move Plans update the logical Workspace. Preparation failures
+// and not-yet-supported operation kinds fail visibly and perform no operation.
 func (l *List) startAction(entry keys.Entry) (tea.Model, tea.Cmd) {
 	row, selected := l.selectedRow()
 	plan, err := action.Prepare(action.Binding{Command: entry.Command, Interactive: entry.Interactive}, row, selected)
@@ -159,6 +177,9 @@ func (l *List) startAction(entry keys.Entry) (tea.Model, tea.Cmd) {
 	if entry.Confirm {
 		l.setActionError(errors.New("action confirmation is not supported yet"))
 		return l, nil
+	}
+	if plan.Kind() == action.Move {
+		return l.startMove(plan.Target())
 	}
 	if plan.Interactive() {
 		l.setActionError(errors.New("interactive actions are not supported yet"))
@@ -172,7 +193,29 @@ func (l *List) startAction(entry keys.Entry) (tea.Model, tea.Cmd) {
 	l.phase = phaseRunning
 	l.err = nil
 	l.actionErr = false
-	return l, l.runCmd(cmd)
+	return l, l.runCmd(cmd.WithDir(l.workspace.Dir()))
+}
+
+// startMove runs a Move against the logical Workspace. Success produces
+// exactly one refresh in the new directory; failure stays visible with no
+// automatic refresh or repeated Move.
+func (l *List) startMove(target string) (tea.Model, tea.Cmd) {
+	l.phase = phaseRunning
+	l.err = nil
+	l.actionErr = false
+	return l, l.moveCmd(target)
+}
+
+// moveCmd resolves the Move target against the current logical Workspace,
+// requires an existing directory, and updates state only on success
+// (check-then-set). It never changes the process-global directory.
+func (l *List) moveCmd(target string) tea.Cmd {
+	return func() tea.Msg {
+		if err := l.workspace.Move(target); err != nil {
+			return ui.ActionErrorMsg{Err: err}
+		}
+		return ui.ActionSucceededMsg{}
+	}
 }
 
 func (l *List) selectedRow() (action.Row, bool) {
@@ -214,11 +257,12 @@ func (l *List) View() string {
 	return l.list.View()
 }
 
-// refreshCmd runs one Registered-command refresh and returns its result
-// message. The refresh child is canceled through the List context.
+// refreshCmd runs one Registered-command refresh in the current logical
+// Workspace directory and returns its result message. The refresh child is
+// canceled through the List context.
 func (l *List) refreshCmd() tea.Cmd {
 	return func() tea.Msg {
-		output, err := l.runner.CaptureLines(l.ctx, l.cmd)
+		output, err := l.runner.CaptureLines(l.ctx, l.cmd.WithDir(l.workspace.Dir()))
 		if err != nil {
 			return ui.RefreshErrorMsg{Err: err}
 		}

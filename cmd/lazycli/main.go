@@ -7,6 +7,7 @@ import (
 	"github.com/Spacelocust/lazycli/internal/command"
 	"github.com/Spacelocust/lazycli/internal/config"
 	"github.com/Spacelocust/lazycli/internal/ui/models"
+	"github.com/Spacelocust/lazycli/internal/workspace"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -33,11 +34,19 @@ func run(args []string) error {
 		return err
 	}
 
+	// The logical Workspace starts at the invocation directory; Move changes
+	// it without ever changing the process-global directory.
+	invocationDir, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+
 	model := models.NewList(models.Deps{
 		Cmd:         cmd,
 		Profile:     profile,
 		Runner:      command.OSRunner{},
 		LinesToSkip: profile.LinesToSkip,
+		Workspace:   workspace.New(invocationDir),
 	})
 	defer model.Close()
 	program := tea.NewProgram(

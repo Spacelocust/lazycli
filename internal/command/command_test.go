@@ -1,11 +1,14 @@
 package command_test
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"os"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Spacelocust/lazycli/internal/command"
 )
@@ -43,7 +46,7 @@ func TestOSRunnerCapturesOutputLines(t *testing.T) {
 		t.Fatalf("New() error = %v", err)
 	}
 
-	got, err := (command.OSRunner{}).CaptureLines(cmd)
+	got, err := (command.OSRunner{}).CaptureLines(context.Background(), cmd)
 	if err != nil {
 		t.Fatalf("CaptureLines() error = %v", err)
 	}
@@ -59,7 +62,7 @@ func TestOSRunnerIncludesStderrInErrors(t *testing.T) {
 		t.Fatalf("New() error = %v", err)
 	}
 
-	_, err = (command.OSRunner{}).CaptureLines(cmd)
+	_, err = (command.OSRunner{}).CaptureLines(context.Background(), cmd)
 	if err == nil {
 		t.Fatal("CaptureLines() error = nil, want helper failure")
 	}
@@ -73,6 +76,13 @@ func TestCommandHelperProcess(t *testing.T) {
 		return
 	}
 
+	for i, arg := range os.Args {
+		if arg == "lazycli-helper" && i+1 < len(os.Args) {
+			runHelperMode(os.Args[i+1], os.Args[i+2:])
+			return
+		}
+	}
+
 	switch os.Args[len(os.Args)-1] {
 	case "--":
 		fmt.Fprintln(os.Stdout, "first")
@@ -82,4 +92,42 @@ func TestCommandHelperProcess(t *testing.T) {
 		fmt.Fprintln(os.Stderr, "helper diagnostic")
 		os.Exit(2)
 	}
+}
+
+// runHelperMode implements the marker-dispatched helper modes used by the
+// Runner tests. The marker keeps direct `go test` runs inert.
+func runHelperMode(mode string, payload []string) {
+	switch mode {
+	case "argv":
+		for _, arg := range payload {
+			fmt.Fprintf(os.Stderr, "arg:%s\n", arg)
+		}
+		os.Exit(1)
+	case "stdin":
+		data, _ := io.ReadAll(os.Stdin)
+		if len(data) == 0 {
+			fmt.Fprintln(os.Stderr, "no-stdin")
+		} else {
+			fmt.Fprintf(os.Stderr, "got-stdin:%d bytes\n", len(data))
+		}
+		os.Exit(1)
+	case "spam":
+		fmt.Fprint(os.Stdout, strings.Repeat("x", 1<<20))
+		os.Exit(0)
+	case "sleep":
+		time.Sleep(30 * time.Second)
+		os.Exit(0)
+	case "pwd":
+		wd, _ := os.Getwd()
+		fmt.Fprintln(os.Stdout, wd)
+		os.Exit(0)
+	case "pwd-fail":
+		wd, _ := os.Getwd()
+		fmt.Fprintln(os.Stderr, wd)
+		os.Exit(1)
+	case "fail":
+		fmt.Fprintln(os.Stderr, "helper diagnostic")
+		os.Exit(2)
+	}
+	os.Exit(0)
 }

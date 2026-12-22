@@ -1,5 +1,5 @@
-// Package action owns the static grammar of Key binding commands and, later,
-// the preparation of an Action for a selected Row into a Plan. It imports
+// Package action owns the static grammar of Key binding commands and the
+// preparation of an Action for a selected Row into a Plan. It imports
 // neither config nor Bubble Tea.
 package action
 
@@ -31,8 +31,73 @@ func ValidateBinding(binding Binding) error {
 	return err
 }
 
+// Row is one opaque line of command output that an Action targets.
+type Row string
+
+// Kind identifies the operation a Plan performs.
+type Kind uint8
+
+const (
+	// External is a direct-argv command executed against the selected Row.
+	External Kind = iota
+)
+
+// Plan is a prepared Action for a selected Row. It is opaque: Prepare is its
+// sole constructor and its accessors return read-only views.
+type Plan struct {
+	kind        Kind
+	argv        []string
+	interactive bool
+}
+
+// Kind returns the operation kind of the Plan.
+func (p Plan) Kind() Kind { return p.kind }
+
+// Argv returns a copy of the Plan's direct argument array.
+func (p Plan) Argv() []string { return append([]string(nil), p.argv...) }
+
+// Interactive reports whether the Plan's Action yields the terminal.
+func (p Plan) Interactive() bool { return p.interactive }
+
+// Prepare validates a Key binding against a selected Row and returns the
+// resulting external Plan. The selected flag distinguishes an empty selected
+// Row from no selection. Error precedence is no selection, then invalid
+// grammar or Move form, then missing field. Preparation failures perform no
+// operation. Move Plans and final-argument Trailing placeholder capture are
+// delivered separately; until then they fail visibly rather than running with
+// incorrect single-field semantics.
+func Prepare(binding Binding, row Row, selected bool) (Plan, error) {
+	if !selected {
+		return Plan{}, errors.New("no row selected")
+	}
+	parsed, err := parseBinding(binding)
+	if err != nil {
+		return Plan{}, err
+	}
+	if parsed.move {
+		return Plan{}, errors.New("Move actions are not supported yet")
+	}
+	fields := strings.Fields(string(row))
+	argv := make([]string, len(parsed.argv))
+	for i, arg := range parsed.argv {
+		index := parsed.placeholders[i]
+		if index < 0 {
+			argv[i] = arg
+			continue
+		}
+		if i == len(parsed.argv)-1 {
+			return Plan{}, fmt.Errorf("trailing placeholder $%d is not supported yet", index)
+		}
+		if index >= len(fields) {
+			return Plan{}, fmt.Errorf("row has no field %d", index)
+		}
+		argv[i] = fields[index]
+	}
+	return Plan{kind: External, argv: argv, interactive: parsed.interactive}, nil
+}
+
 // parsedBinding is the internal parsed form of a Binding shared by
-// ValidateBinding and later preparation, so no second parser is introduced.
+// ValidateBinding and Prepare, so no second parser is introduced.
 type parsedBinding struct {
 	argv         []string
 	placeholders []int // Placeholder index per argv entry, -1 for literal arguments.

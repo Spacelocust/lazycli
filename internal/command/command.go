@@ -2,28 +2,37 @@ package command
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"strings"
 )
 
+// Cmd is an immutable direct-argv command. Its name and args are hidden; New
+// copies the argument slice.
 type Cmd struct {
 	name string
 	args []string
 }
 
+// Runner executes commands. Both calls accept context cancellation so that
+// quitting can terminate in-flight background actions and refreshes.
 type Runner interface {
-	CaptureLines(Cmd) ([]string, error)
+	CaptureLines(ctx context.Context, c Cmd) ([]string, error)
+	Run(ctx context.Context, c Cmd) error
 }
 
 type OSRunner struct{}
 
-func (OSRunner) CaptureLines(c Cmd) ([]string, error) {
+// CaptureLines runs the command in the current working directory and returns
+// its stdout lines. Stderr is included in failures.
+func (OSRunner) CaptureLines(ctx context.Context, c Cmd) ([]string, error) {
 	var output []string
 	var stderr strings.Builder
 
-	cmd := exec.Command(c.name, c.args...)
+	cmd := exec.CommandContext(ctx, c.name, c.args...)
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -51,6 +60,25 @@ func (OSRunner) CaptureLines(c Cmd) ([]string, error) {
 	}
 
 	return output, nil
+}
+
+// Run executes a background action in the current working directory. The
+// child receives no stdin, successful stdout is discarded so it cannot
+// corrupt the TUI, and failures include stderr.
+func (OSRunner) Run(ctx context.Context, c Cmd) error {
+	var stderr strings.Builder
+
+	cmd := exec.CommandContext(ctx, c.name, c.args...)
+	cmd.Stdout = io.Discard
+	cmd.Stderr = &stderr
+
+	if err := cmd.Run(); err != nil {
+		if diagnostic := strings.TrimSpace(stderr.String()); diagnostic != "" {
+			return fmt.Errorf("%w: %s", err, diagnostic)
+		}
+		return err
+	}
+	return nil
 }
 
 func New(args ...string) (Cmd, error) {

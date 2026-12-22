@@ -95,3 +95,7 @@ func New(args ...string) (Cmd, error) {
 func (c Cmd) String() string {
 	return strings.Join(append([]string{c.name}, c.args...), " ")
 }
+
+// Args returns a copy of the Cmd's arguments, excluding the name, so callers
+// such as fake Runners can inspect the exact direct-argv entries.
+func (c Cmd) Args() []string { return append([]string(nil), c.args...) }

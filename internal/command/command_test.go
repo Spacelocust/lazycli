@@ -40,6 +40,22 @@ func TestNewRejectsMissingCommand(t *testing.T) {
 	}
 }
 
+func TestCmdArgsReturnsCopiedArguments(t *testing.T) {
+	cmd, err := command.New("open", "my file.txt", "-v")
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	want := []string{"my file.txt", "-v"}
+	got := cmd.Args()
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Args() = %q, want %q", got, want)
+	}
+	got[0] = "mutated"
+	if again := cmd.Args(); !reflect.DeepEqual(again, want) {
+		t.Errorf("Args() after mutating a returned copy = %q, want %q", again, want)
+	}
+}
+
 func TestOSRunnerCapturesOutputLines(t *testing.T) {
 	cmd, err := command.New(os.Args[0], "-test.run=TestCommandHelperProcess", "--")
 	if err != nil {

@@ -11,6 +11,8 @@ import (
 	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/Spacelocust/lazycli/internal/action"
 )
 
 type KeyBinding struct {
@@ -166,6 +168,10 @@ func convert(raw rawConfig) (Config, error) {
 				return Config{}, bindingError(i, rp.Name, j, rb.Key, "interactive", err)
 			}
 			binding.Interactive = interactive
+
+			if err := action.ValidateBinding(action.Binding{Command: rb.Command, Interactive: interactive}); err != nil {
+				return Config{}, bindingError(i, rp.Name, j, rb.Key, "command", err)
+			}
 
 			if binding.Label == nil || strings.TrimSpace(*binding.Label) == "" {
 				command := binding.Command

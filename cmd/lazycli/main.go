@@ -6,6 +6,7 @@ import (
 
 	"github.com/Spacelocust/lazycli/internal/command"
 	"github.com/Spacelocust/lazycli/internal/config"
+	"github.com/Spacelocust/lazycli/internal/ui"
 	"github.com/Spacelocust/lazycli/internal/ui/models"
 	"github.com/Spacelocust/lazycli/internal/workspace"
 	tea "github.com/charmbracelet/bubbletea"
@@ -45,6 +46,7 @@ func run(args []string) error {
 		Cmd:         cmd,
 		Profile:     profile,
 		Runner:      command.OSRunner{},
+		Handoff:     ui.ExecHandoff{},
 		LinesToSkip: profile.LinesToSkip,
 		Workspace:   workspace.New(invocationDir),
 	})

@@ -20,7 +20,7 @@ func TestActionForMatchesProfileKeyBindings(t *testing.T) {
 			{Key: "d", Label: &label, Command: "cp $0 /tmp", Confirm: true},
 			{Key: "enter", Command: "top", Interactive: true},
 		},
-	})
+	}, nil)
 
 	entry, ok := model.ActionFor(keyRunes('d'))
 	if !ok {
@@ -58,7 +58,7 @@ func TestActionForMatchesCuratedNamedKeys(t *testing.T) {
 			{Key: "f5", Command: "top"},
 			{Key: "pgdown", Command: "top"},
 		},
-	})
+	}, nil)
 	if _, ok := model.ActionFor(tea.KeyMsg{Type: tea.KeyF5}); !ok {
 		t.Error("ActionFor(f5) = no match, want the f5 Key binding")
 	}
@@ -71,7 +71,7 @@ func TestActionForIsCaseSensitive(t *testing.T) {
 	model := keys.NewModel(config.Profile{
 		Name:        "ls",
 		KeyBindings: []config.KeyBinding{{Key: "d", Command: "top"}},
-	})
+	}, nil)
 	if _, ok := model.ActionFor(keyRunes('D')); ok {
 		t.Error("ActionFor(D) matched the lowercase d Key binding, want case-sensitive matching")
 	}
@@ -79,7 +79,7 @@ func TestActionForIsCaseSensitive(t *testing.T) {
 	upper := keys.NewModel(config.Profile{
 		Name:        "ls",
 		KeyBindings: []config.KeyBinding{{Key: "D", Command: "top"}},
-	})
+	}, nil)
 	if _, ok := upper.ActionFor(keyRunes('D')); !ok {
 		t.Error("ActionFor(D) = no match, want the uppercase D Key binding")
 	}
@@ -92,14 +92,14 @@ func TestActionForReturnsNoMatchForUnboundKeys(t *testing.T) {
 	model := keys.NewModel(config.Profile{
 		Name:        "ls",
 		KeyBindings: []config.KeyBinding{{Key: "d", Command: "top"}},
-	})
+	}, nil)
 	for _, msg := range []tea.KeyMsg{keyRunes('x'), {Type: tea.KeyEsc}, {Type: tea.KeyEnter}} {
 		if _, ok := model.ActionFor(msg); ok {
 			t.Errorf("ActionFor(%q) = match, want no match", msg.String())
 		}
 	}
 
-	empty := keys.NewModel(config.Profile{Name: "read-only"})
+	empty := keys.NewModel(config.Profile{Name: "read-only"}, nil)
 	if _, ok := empty.ActionFor(keyRunes('d')); ok {
 		t.Error("ActionFor(d) matched a Profile without Key bindings, want no match")
 	}

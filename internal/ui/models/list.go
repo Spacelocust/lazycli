@@ -44,6 +44,7 @@ type List struct {
 	list        list.Model
 	keys        *keys.ListKeyMap
 	actions     keys.Model
+	helpWidth   int
 	cmd         command.Cmd
 	runner      command.Runner
 	workspace   *workspace.Workspace
@@ -55,13 +56,18 @@ type List struct {
 	cancel      context.CancelFunc
 }
 
+const (
+	initialWidth  = 80
+	initialHeight = 30
+)
+
 func NewList(deps Deps) *List {
-	l := components.NewListModel([]list.Item{}, 80, 30)
+	l := components.NewListModel([]list.Item{}, initialWidth, initialHeight-shortHelpHeight)
 	l.SetFilteringEnabled(false)
+	// The List renders the merged short help line itself, below the list.
+	l.SetShowHelp(false)
 	lk := keys.NewListKeyMap()
-	helpKeys := func() []key.Binding { return []key.Binding{lk.Refresh} }
-	l.AdditionalShortHelpKeys = helpKeys
-	l.AdditionalFullHelpKeys = helpKeys
+	defaults := append(lk.CoreEntries(), keys.BubblesEntries(l.KeyMap)...)
 
 	ws := deps.Workspace
 	if ws == nil {
@@ -78,7 +84,8 @@ func NewList(deps Deps) *List {
 	return &List{
 		list:        l,
 		keys:        &lk,
-		actions:     keys.NewModel(deps.Profile),
+		actions:     keys.NewModel(deps.Profile, defaults),
+		helpWidth:   initialWidth - shortHelpPadding,
 		cmd:         deps.Cmd,
 		runner:      deps.Runner,
 		workspace:   ws,
@@ -117,7 +124,8 @@ func (l *List) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return l, l.list.SetItems(msg.Value)
 	case tea.WindowSizeMsg:
 		l.list.SetWidth(msg.Width)
-		l.list.SetHeight(msg.Height)
+		l.list.SetHeight(max(msg.Height-shortHelpHeight, 1))
+		l.helpWidth = max(msg.Width-shortHelpPadding, 0)
 		return l, nil
 	case tea.KeyMsg:
 		return l.updateKey(msg)
@@ -254,7 +262,7 @@ func (l *List) View() string {
 		}
 		return "Error: " + l.err.Error() + "\n\nPress r to retry, q to quit."
 	}
-	return l.list.View()
+	return l.list.View() + "\n" + ui.HelpStyle.Render(l.shortHelpLine())
 }
 
 // refreshCmd runs one Registered-command refresh in the current logical

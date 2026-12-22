@@ -1,11 +1,11 @@
 package models
 
 import (
-	"github.com/Spacelocust/lazycli/internal/ui/styles"
+	"github.com/Spacelocust/lazycli/internal/ui"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-type ConfirmModel struct {
+type Confirm struct {
 	message   string
 	confirmed bool
 }
@@ -14,33 +14,36 @@ type ConfirmMsg struct {
 	Confirmed bool
 }
 
-func NewConfirm(message string) ConfirmModel {
-	return ConfirmModel{
+func NewConfirm(message string) Confirm {
+	return Confirm{
 		message: message,
 	}
 }
 
-func (m ConfirmModel) Init() tea.Cmd {
+func (c Confirm) Init() tea.Cmd {
 	return nil
 }
 
-func (m ConfirmModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (c Confirm) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "y", "Y", "enter":
-			return m, func() tea.Msg {
+			return c, func() tea.Msg {
 				return ConfirmMsg{Confirmed: true}
 			}
 		case "n", "N", "esc":
-			return m, func() tea.Msg {
+			return c, func() tea.Msg {
 				return ConfirmMsg{Confirmed: false}
 			}
 		}
 	}
-	return m, nil
+	return c, nil
 }
 
-func (m ConfirmModel) View() string {
-	return styles.ConfirmStyle.Render(m.message + " (y/n)")
+func (c Confirm) View() string {
+	return ui.ConfirmStyle.Render(c.message + " (y/n)")
 }
+
+func (c *Confirm) Open()  {}
+func (c *Confirm) Close() {}

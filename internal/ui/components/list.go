@@ -3,48 +3,44 @@ package components
 import (
 	"fmt"
 	"io"
-	"strings"
 
-	"github.com/Spacelocust/lazycli/internal/ui/styles"
+	"github.com/Spacelocust/lazycli/internal/ui"
 	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// Item represents an item in the list
-type Item string
+// Row is one opaque line of command output.
+type Row string
 
-func (i Item) FilterValue() string { return string(i) }
+func (r Row) FilterValue() string { return string(r) }
 
-type ItemDelegate struct{}
+type rowDelegate struct{}
 
-func (d ItemDelegate) Height() int                             { return 1 }
-func (d ItemDelegate) Spacing() int                            { return 0 }
-func (d ItemDelegate) Update(_ tea.Msg, _ *list.Model) tea.Cmd { return nil }
-func (d ItemDelegate) Render(w io.Writer, m list.Model, index int, listItem list.Item) {
-	i, ok := listItem.(Item)
+func (d rowDelegate) Height() int                             { return 1 }
+func (d rowDelegate) Spacing() int                            { return 0 }
+func (d rowDelegate) Update(_ tea.Msg, _ *list.Model) tea.Cmd { return nil }
+func (d rowDelegate) Render(w io.Writer, m list.Model, index int, listItem list.Item) {
+	row, ok := listItem.(Row)
 	if !ok {
 		return
 	}
-	fn := styles.ItemStyle.Render
 	if index == m.Index() {
-		fn = func(s ...string) string {
-			return styles.SelectedItemStyle.Render("> " + strings.Join(s, " "))
-		}
+		fmt.Fprint(w, ui.SelectedItemStyle.Render("> "+string(row)))
+		return
 	}
-	fmt.Fprint(w, fn(string(i)))
+	fmt.Fprint(w, ui.ItemStyle.Render(string(row)))
 }
 
-// NewList creates a new list component with custom styling
-func NewList(items []list.Item, width, height int) list.Model {
-	l := list.New(items, ItemDelegate{}, width, height)
+func NewListModel(rows []list.Item, width, height int) list.Model {
+	l := list.New(rows, rowDelegate{}, width, height)
 	l.SetShowTitle(false)
 
-	l.Paginator.ActiveDot = styles.ActiveDot
-	l.Paginator.InactiveDot = styles.InactiveDot
+	l.Paginator.ActiveDot = ui.ActiveDot
+	l.Paginator.InactiveDot = ui.InactiveDot
 
-	l.Styles.PaginationStyle = styles.PaginationStyle
-	l.Styles.HelpStyle = styles.HelpStyle
-	l.Styles.Title = styles.TitleStyle
+	l.Styles.PaginationStyle = ui.PaginationStyle
+	l.Styles.HelpStyle = ui.HelpStyle
+	l.Styles.Title = ui.TitleStyle
 
 	return l
 }

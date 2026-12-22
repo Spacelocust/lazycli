@@ -1,0 +1,30 @@
+profiles:
+  - name: ls
+    registered_commands:
+      - ls -1
+      - ls -a
+      - ls
+    key_bindings:
+      - key: d
+        label: delete
+        command: rm -rf $0
+        confirm: true
+      - key: o
+        label: open
+        command: open $0
+      - key: u
+        label: move
+        command: cd $0
+  - name: ls -l
+    registered_commands:
+      - ls -al
+      - ls -l
+    key_bindings:
+      - key: d
+        command: rm -rf $8
+        confirm: true
+      - key: o
+        command: open $8
+      - key: u
+        command: cd $8
+    lines_to_skip: 1

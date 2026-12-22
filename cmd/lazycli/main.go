@@ -1,29 +1,44 @@
 package main
 
 import (
+	"fmt"
 	"os"
 
-	"github.com/Spacelocust/lazycli/internal/tools"
+	"github.com/Spacelocust/lazycli/internal/command"
+	"github.com/Spacelocust/lazycli/internal/config"
 	"github.com/Spacelocust/lazycli/internal/ui/models"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
 func main() {
-	// cfg := config.Load()
-
-	c := tools.NewCmd(os.Args[1:]...)
-
-	// Initialize the main model
-	m := models.NewMain(&c)
-
-	// // // Create and run the program
-	p := tea.NewProgram(
-		&m,
-		tea.WithAltScreen(),       // Use alternate screen buffer
-		tea.WithMouseCellMotion(), // Enable mouse support
-	)
-
-	if _, err := p.Run(); err != nil {
-		panic(err)
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "lazycli:", err)
+		os.Exit(1)
 	}
+}
+
+func run(args []string) error {
+	cmd, err := command.New(args...)
+	if err != nil {
+		return err
+	}
+
+	cfg, err := config.Load("config.yml")
+	if err != nil {
+		return err
+	}
+
+	profile, err := cfg.ProfileFor(cmd.String())
+	if err != nil {
+		return err
+	}
+
+	model := models.NewList(cmd, command.OSRunner{}, profile.LinesToSkip)
+	program := tea.NewProgram(
+		model,
+		tea.WithAltScreen(),
+		tea.WithMouseCellMotion(),
+	)
+	_, err = program.Run()
+	return err
 }

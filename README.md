@@ -5,6 +5,55 @@ rows, and lets you act on the selected row with config-driven key bindings — d
 open in an editor, change directory, and more. No shell is involved: actions run as
 direct argument arrays.
 
+## Install
+
+Linux and macOS (amd64/arm64):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Spacelocust/lazycli/main/scripts/install.sh | sh
+```
+
+The installer detects your OS/architecture, resolves the latest release, downloads the
+matching archive, verifies its sha256 checksum against the release's `checksums.txt`,
+and installs the binary into `~/.local/bin` — no sudo. It then writes a starter
+`config.yml` into the current directory, but only when none exists; an existing
+`config.yml` is never touched. It warns if the install directory is not on your `PATH`.
+
+Pin a specific version by passing the release tag. Locally:
+
+```bash
+./scripts/install.sh v0.2.0
+```
+
+Or through the one-liner:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Spacelocust/lazycli/main/scripts/install.sh | sh -s -- v0.2.0
+```
+
+Use `-b <dir>` to install into a different directory, e.g.
+`./scripts/install.sh -b "$HOME/bin"`.
+
+### Windows
+
+The install script is POSIX-only. On Windows, download the Windows zip
+(`lazycli_<version>_windows_<arch>.zip`) from the
+[releases page](https://github.com/Spacelocust/lazycli/releases), extract `lazycli.exe`,
+and put it somewhere on your `PATH`. Then create a `config.yml` in the directory you
+want to run from — the same starter config the installer writes:
+
+```yaml
+profiles:
+  - name: ls
+    registered_commands: [ls]
+    key_bindings:
+      - key: d
+        command: rm -rf $0
+        confirm: true
+```
+
+Run `lazycli.exe ls` from that directory.
+
 ## Requirements
 
 - Go 1.25 or newer (to build)

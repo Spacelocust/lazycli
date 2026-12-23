@@ -14,6 +14,7 @@ import (
 	"github.com/Spacelocust/lazycli/internal/ui"
 	"github.com/Spacelocust/lazycli/internal/ui/components"
 	"github.com/Spacelocust/lazycli/internal/ui/models"
+	"github.com/Spacelocust/lazycli/internal/workspace"
 )
 
 // TestListRunsActionThroughRealRunner proves the public List seam end to end
@@ -31,7 +32,7 @@ func TestListRunsActionThroughRealRunner(t *testing.T) {
 		t.Fatalf("New() error = %v", err)
 	}
 
-	model := models.NewList(models.Deps{Cmd: registered, Profile: profile, Runner: command.OSRunner{}})
+	model := models.NewList(models.Deps{Cmd: registered, Profile: profile, Runner: command.OSRunner{}, Handoff: &fakeHandoff{}, Workspace: workspace.New(t.TempDir())})
 	model.Update(ui.UpdateMsg[[]list.Item]{Value: []list.Item{components.Row("hello")}})
 
 	updated, runCmd := model.Update(keyRunes('d'))

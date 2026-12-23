@@ -3,7 +3,6 @@ package models
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -45,7 +44,8 @@ type pendingAction struct {
 // refreshes, the Profile whose Key bindings dispatch Actions, the Runner that
 // executes background work, the Handoff that yields the terminal to
 // Interactive actions, and the logical Workspace whose directory refreshes
-// and Actions run in.
+// and Actions run in. Runner, Handoff, and Workspace are required: callers
+// inject them explicitly, as main does.
 type Deps struct {
 	Cmd         command.Cmd
 	Profile     config.Profile
@@ -90,24 +90,6 @@ func NewList(deps Deps) *List {
 	lk := keys.NewListKeyMap()
 	defaults := append(lk.CoreEntries(), keys.BubblesEntries(l.KeyMap)...)
 
-	ws := deps.Workspace
-	if ws == nil {
-		// Compatibility wrapper: existing callers that inject no Workspace get
-		// one rooted at the invocation directory.
-		dir, err := os.Getwd()
-		if err != nil {
-			dir = "."
-		}
-		ws = workspace.New(dir)
-	}
-
-	handoff := deps.Handoff
-	if handoff == nil {
-		// Compatibility wrapper: existing callers that inject no Handoff get
-		// the production terminal handoff.
-		handoff = ui.ExecHandoff{}
-	}
-
 	ctx, cancel := context.WithCancel(context.Background())
 	return &List{
 		list:        l,
@@ -116,8 +98,8 @@ func NewList(deps Deps) *List {
 		helpWidth:   initialWidth - shortHelpPadding,
 		cmd:         deps.Cmd,
 		runner:      deps.Runner,
-		handoff:     handoff,
-		workspace:   ws,
+		handoff:     deps.Handoff,
+		workspace:   deps.Workspace,
 		linesToSkip: deps.LinesToSkip,
 		width:       initialWidth,
 		height:      initialHeight,
@@ -432,10 +414,6 @@ func (l *List) refreshCmd() tea.Cmd {
 		return ui.UpdateMsg[[]list.Item]{Value: rows}
 	}
 }
-
-// Refresh runs one Registered-command refresh and returns its message. It is a
-// compatibility wrapper keeping existing refresh callers green.
-func (l *List) Refresh() tea.Msg { return l.refreshCmd()() }
 
 // Close cancels in-flight background refreshes and actions. It is idempotent
 // and main defers it so quitting terminates background children.

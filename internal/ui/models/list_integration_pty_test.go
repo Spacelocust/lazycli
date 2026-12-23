@@ -513,7 +513,9 @@ func TestIntegrationSmokeHelperProcess(t *testing.T) {
 			if err != nil {
 				os.Exit(2)
 			}
-			fmt.Fprintln(f, wd)
+			if _, err := fmt.Fprintln(f, wd); err != nil {
+				os.Exit(2)
+			}
 			_ = f.Close()
 			printSmokeRows()
 			os.Exit(0)
@@ -539,7 +541,9 @@ func TestIntegrationSmokeHelperProcess(t *testing.T) {
 			time.Sleep(60 * time.Second)
 			os.Exit(0)
 		case "interactive":
-			fmt.Fprintln(os.Stdout, "child-ready")
+			if _, err := fmt.Fprintln(os.Stdout, "child-ready"); err != nil {
+				os.Exit(2)
+			}
 			line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 			if err != nil && line == "" {
 				os.Exit(2)

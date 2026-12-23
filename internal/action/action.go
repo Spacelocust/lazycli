@@ -239,7 +239,7 @@ func parseBinding(binding Binding) (*parsedBinding, error) {
 		}
 		parsed.move = true
 		if binding.Interactive {
-			return nil, errors.New("Move cannot be interactive")
+			return nil, errors.New("move cannot be interactive")
 		}
 	}
 	return parsed, nil

@@ -25,10 +25,13 @@ func (d rowDelegate) Render(w io.Writer, m list.Model, index int, listItem list.
 		return
 	}
 	if index == m.Index() {
-		fmt.Fprint(w, ui.SelectedItemStyle.Render("> "+string(row)))
+		// The bubbles list.ItemDelegate signature lets Render return no
+		// error, and w is the framework's strings.Builder render buffer,
+		// whose writes never fail, so there is nothing to handle.
+		_, _ = fmt.Fprint(w, ui.SelectedItemStyle.Render("> "+string(row)))
 		return
 	}
-	fmt.Fprint(w, ui.ItemStyle.Render(string(row)))
+	_, _ = fmt.Fprint(w, ui.ItemStyle.Render(string(row)))
 }
 
 func NewListModel(rows []list.Item, width, height int) list.Model {

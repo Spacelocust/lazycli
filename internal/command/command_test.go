@@ -101,8 +101,12 @@ func TestCommandHelperProcess(t *testing.T) {
 
 	switch os.Args[len(os.Args)-1] {
 	case "--":
-		fmt.Fprintln(os.Stdout, "first")
-		fmt.Fprintln(os.Stdout, "second")
+		if _, err := fmt.Fprintln(os.Stdout, "first"); err != nil {
+			os.Exit(2)
+		}
+		if _, err := fmt.Fprintln(os.Stdout, "second"); err != nil {
+			os.Exit(2)
+		}
 		os.Exit(0)
 	case "fail":
 		fmt.Fprintln(os.Stderr, "helper diagnostic")
@@ -128,14 +132,18 @@ func runHelperMode(mode string, payload []string) {
 		}
 		os.Exit(1)
 	case "spam":
-		fmt.Fprint(os.Stdout, strings.Repeat("x", 1<<20))
+		if _, err := fmt.Fprint(os.Stdout, strings.Repeat("x", 1<<20)); err != nil {
+			os.Exit(2)
+		}
 		os.Exit(0)
 	case "sleep":
 		time.Sleep(30 * time.Second)
 		os.Exit(0)
 	case "pwd":
 		wd, _ := os.Getwd()
-		fmt.Fprintln(os.Stdout, wd)
+		if _, err := fmt.Fprintln(os.Stdout, wd); err != nil {
+			os.Exit(2)
+		}
 		os.Exit(0)
 	case "pwd-fail":
 		wd, _ := os.Getwd()

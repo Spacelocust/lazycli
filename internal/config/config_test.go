@@ -657,10 +657,19 @@ func TestLoadPreservesCurrentConfig(t *testing.T) {
 			RegisteredCommands: []string{"ls -al", "ls -l"},
 			KeyBindings: []config.KeyBinding{
 				{Key: "d", Label: strptr("rm -rf $8"), Command: "rm -rf $8", Confirm: true},
-				{Key: "o", Label: strptr("open $8"), Command: "open $8"},
+				{Key: "o", Label: strptr("nano $8"), Command: "nano $8", Interactive: true},
 				{Key: "u", Label: strptr("cd $8"), Command: "cd $8"},
 			},
 			LinesToSkip: 1,
+		},
+		{
+			Name:               "podman ps",
+			RegisteredCommands: []string{"podman ps", "podman ps -a"},
+			KeyBindings: []config.KeyBinding{
+				{Key: "d", Label: strptr("podman rm ${0}"), Command: "podman rm ${0}", Confirm: true},
+			},
+			LinesToSkip: 1,
+			ShowHeader:  true,
 		},
 	}}
 	if !reflect.DeepEqual(got, want) {

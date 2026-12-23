@@ -56,7 +56,7 @@ func TestListShowHeader(t *testing.T) {
 
 			// The header is not a Row: the action key on the first Row must
 			// target a.txt, never the header line.
-			model, runCmd := pressKey(model, keyRunes('x'))
+			_, runCmd := pressKey(model, keyRunes('x'))
 			if runCmd == nil {
 				t.Fatal("Update(x) command = nil, want action command")
 			}

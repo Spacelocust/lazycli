@@ -161,6 +161,28 @@ func readSmokeCounter(t *testing.T, path string) int {
 	return n
 }
 
+// waitForSmokeCounter blocks until the helper recorded want refreshes,
+// polling like waitForSmokeRefreshes but without the directory log. Screen
+// redraws can precede the asynchronous post-action refresh, so assertions on
+// the counter must poll instead of reading immediately (under -race the
+// immediate read reliably wins the race and sees one refresh too few).
+func waitForSmokeCounter(t *testing.T, path string, want int) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		b, err := os.ReadFile(path)
+		if err == nil {
+			if n, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && n == want {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %d recorded refreshes (counter %q)", want, b)
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+}
+
 func readSmokeLines(t *testing.T, path string) []string {
 	t.Helper()
 	b, err := os.ReadFile(path)
@@ -224,6 +246,10 @@ func TestListIntegrationPTYSmokeConfirmation(t *testing.T) {
 	off = s.offset()
 	s.press(t, "y")
 	s.wait(t, off, "alpha")
+	// The post-action refresh runs only after the action completes, so the
+	// counter reaching 2 proves the confirmed action finished and its output
+	// file is fully written; reading either before that poll races the child.
+	waitForSmokeCounter(t, counterFile, 2)
 	content, err := os.ReadFile(outFile)
 	if err != nil {
 		t.Fatalf("ReadFile(action output) error = %v, want the confirmed action to run", err)
@@ -341,6 +367,9 @@ func TestListIntegrationPTYSmokeInteractiveHandoff(t *testing.T) {
 	// one refresh that renders the Rows again.
 	off = s.offset()
 	s.wait(t, off, "alpha")
+	// Completion causes the refresh only after the child exits, so polling the
+	// counter first guarantees the child's output file is fully written.
+	waitForSmokeCounter(t, counterFile, 2)
 	content, err := os.ReadFile(outFile)
 	if err != nil {
 		t.Fatalf("ReadFile(interactive output) error = %v, want the child to record its input and argv", err)

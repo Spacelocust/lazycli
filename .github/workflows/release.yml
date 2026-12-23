@@ -95,14 +95,16 @@ jobs:
       # to the EXISTING release: release.mode defaults to keep-existing, so
       # the release-please-owned notes are kept (its own changelog is disabled
       # in .goreleaser.yaml). GITHUB_TOKEN with contents: write suffices.
-      # Pin @v7 (current major, v7.3.0 at implementation time); "~> v2" tracks
-      # the latest GoReleaser v2 (v2.20.7 at implementation time).
+      # Pin @v7 (current major, v7.3.0 at implementation time). The GoReleaser
+      # version is pinned exactly: v2.20.7, re-verified 2026-12-23 as the latest
+      # v2 release — re-verify at each release and bump deliberately, matching
+      # ci.yml's exact linter pin.
       - name: GoReleaser
         if: steps['release-please'].outputs.releases_created == 'true'
         uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
-          version: "~> v2"
+          version: "v2.20.7"
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

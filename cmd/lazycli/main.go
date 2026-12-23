@@ -12,6 +12,16 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
+// Build information for release binaries. GoReleaser's default linker flags
+// (-X main.version=... -X main.commit=... -X main.date=...) stamp these plain
+// string variables at release time; local builds keep the defaults, so an
+// unstamped binary reports version dev with no commit or date.
+var (
+	version = "dev"
+	commit  string
+	date    string
+)
+
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "lazycli:", err)
@@ -20,6 +30,11 @@ func main() {
 }
 
 func run(args []string) error {
+	if len(args) > 0 && args[0] == "--version" {
+		fmt.Printf("version: %s\ncommit: %s\ndate: %s\n", version, commit, date)
+		return nil
+	}
+
 	cmd, err := command.New(args...)
 	if err != nil {
 		return err

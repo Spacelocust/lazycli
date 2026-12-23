@@ -86,7 +86,7 @@ func TestPrepareGrammarPrecedesMissingField(t *testing.T) {
 	}
 }
 
-func TestPrepareTrailingPlaceholderCapturesRawRowRemainderAsOneArgument(t *testing.T) {
+func TestPrepareTrailingPlaceholderCapturesRawRowSubstringAsOneArgument(t *testing.T) {
 	for _, test := range []struct {
 		name    string
 		command string
@@ -96,9 +96,9 @@ func TestPrepareTrailingPlaceholderCapturesRawRowRemainderAsOneArgument(t *testi
 		{name: "final zero captures the whole Row", command: "open $0", row: "my file.txt", want: []string{"open", "my file.txt"}},
 		{name: "final zero starts at the Row start preserving leading spaces", command: "open $0", row: "  padded row", want: []string{"open", "  padded row"}},
 		{name: "final zero preserves repeated and trailing spaces", command: "open $0", row: "a  b ", want: []string{"open", "a  b "}},
-		{name: "final field captures the raw remainder", command: "open $1", row: "a b c", want: []string{"open", "b c"}},
-		{name: "remainder preserves repeated internal spaces", command: "open $1", row: "a b  c  d", want: []string{"open", "b  c  d"}},
-		{name: "remainder preserves trailing spaces", command: "open $1", row: "a b  ", want: []string{"open", "b  "}},
+		{name: "final field captures the raw Row substring", command: "open $1", row: "a b c", want: []string{"open", "b c"}},
+		{name: "capture preserves repeated internal spaces", command: "open $1", row: "a b  c  d", want: []string{"open", "b  c  d"}},
+		{name: "capture preserves trailing spaces", command: "open $1", row: "a b  ", want: []string{"open", "b  "}},
 		{name: "earlier placeholders remain single fields", command: "mv $0 $1", row: "a b c", want: []string{"mv", "a", "b c"}},
 		{name: "earlier placeholders stay single fields on multi-space rows", command: "cp $0 $1 /tmp", row: "a  b", want: []string{"cp", "a", "b", "/tmp"}},
 		{name: "single fields precede the trailing capture", command: "cp $0 $2", row: "a b c d", want: []string{"cp", "a", "c d"}},
@@ -124,7 +124,7 @@ func TestPrepareTrailingPlaceholderRejectsAmbiguousMultiSpacePrefix(t *testing.T
 		row     action.Row
 	}{
 		{name: "double space before the field", command: "open $1", row: "a  b"},
-		{name: "aligned columns before the field", command: "rm -rf $8", row: "p  u  g  s  m  d  y  t  name"},
+		{name: "multi-space padding before the field", command: "rm -rf $8", row: "p  u  g  s  m  d  y  t  name"},
 		{name: "mixed whitespace run before the field", command: "open $1", row: "a \t b"},
 		{name: "ambiguity after earlier single fields", command: "mv $0 $1", row: "a  b"},
 	} {
@@ -148,7 +148,7 @@ func TestPrepareTrailingPlaceholderRejectsMissingField(t *testing.T) {
 		want    string
 	}{
 		{name: "final field beyond the Row", command: "open $5", row: "a b", want: "field 5"},
-		{name: "aligned column index beyond the Row", command: "rm -rf $8", row: "a b", want: "field 8"},
+		{name: "high field index beyond the Row", command: "rm -rf $8", row: "a b", want: "field 8"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, err := action.Prepare(action.Binding{Command: test.command}, test.row, true)

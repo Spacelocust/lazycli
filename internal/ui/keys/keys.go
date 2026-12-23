@@ -35,16 +35,15 @@ func (k ListKeyMap) CoreEntries() []Entry {
 	return k.coreEntries(k.Help.Help().Desc)
 }
 
-// fullHelpToggleDesc is the core help entry's label in the Help overlay's
-// full help, where it reads "toggle help" instead of the short-help "help".
-const fullHelpToggleDesc = "toggle help"
+// overlayToggleDesc is the core help entry's label in the Help overlay,
+// where it reads "toggle help" instead of the short-help "help".
+const overlayToggleDesc = "toggle help"
 
-// CoreFullHelpEntries returns the core default entries with their Help
-// overlay full-help labels (r refresh, ? toggle help, q/esc quit). Keys and
-// merge slots are identical to CoreEntries; only the help entry's label
-// differs.
-func (k ListKeyMap) CoreFullHelpEntries() []Entry {
-	return k.coreEntries(fullHelpToggleDesc)
+// CoreOverlayEntries returns the core default entries with their Help
+// overlay labels (r refresh, ? toggle help, q/esc quit). Keys and merge
+// slots are identical to CoreEntries; only the help entry's label differs.
+func (k ListKeyMap) CoreOverlayEntries() []Entry {
+	return k.coreEntries(overlayToggleDesc)
 }
 
 // coreEntries builds the core default entries, relabeling the help entry

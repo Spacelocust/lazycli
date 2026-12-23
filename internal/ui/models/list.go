@@ -367,6 +367,15 @@ func (l *List) runCmd(cmd command.Cmd) tea.Cmd {
 	}
 }
 
+// errorHeading returns the settled error heading, keeping action failures
+// distinct from refresh failures.
+func (l *List) errorHeading() string {
+	if l.actionErr {
+		return "Action error: "
+	}
+	return "Error: "
+}
+
 func (l *List) View() string {
 	if l.phase == phaseConfirming && l.pending != nil {
 		return l.confirmView()
@@ -376,9 +385,11 @@ func (l *List) View() string {
 	}
 	if l.err != nil {
 		if l.actionErr {
-			return "Action error: " + l.err.Error() + "\n\nPress r to refresh, q to quit."
+			// Action failures: r refreshes the rows only and never repeats
+			// the failed action.
+			return l.errorHeading() + l.err.Error() + "\n\nPress r to refresh rows only (the action is not repeated), q to quit."
 		}
-		return "Error: " + l.err.Error() + "\n\nPress r to retry, q to quit."
+		return l.errorHeading() + l.err.Error() + "\n\nPress r to retry, q to quit."
 	}
 	return l.list.View() + "\n" + ui.HelpStyle.Render(l.shortHelpLine())
 }

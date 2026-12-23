@@ -27,8 +27,8 @@ func overlayProfile() config.Profile {
 	}}
 }
 
-// helpRowPattern builds a pattern matching one full-help row's cells separated
-// by the overlay's column padding, without spanning line breaks.
+// helpRowPattern builds a pattern matching one Help overlay row's cells
+// separated by the overlay's cell padding, without spanning line breaks.
 func helpRowPattern(cells ...string) *regexp.Regexp {
 	parts := make([]string, len(cells))
 	for i, c := range cells {
@@ -52,8 +52,8 @@ func openOverlay(t *testing.T, model *models.List) *models.List {
 
 // TestListOverlayOpensFromIdleWithQuestionMark proves ? opens the app-rendered
 // full-screen Help overlay from idle: the footer shows the settled dismissal
-// and quit keys, and the full help shows the core entries with their
-// full-help labels and em-dash non-action cells.
+// and quit keys, and the Help overlay shows the core entries with their
+// overlay labels and em-dash non-action cells.
 func TestListOverlayOpensFromIdleWithQuestionMark(t *testing.T) {
 	runner := &recordingRunner{}
 	model := newActionList(t, runner, overlayProfile(), "file1")
@@ -68,7 +68,7 @@ func TestListOverlayOpensFromIdleWithQuestionMark(t *testing.T) {
 			t.Errorf("overlay View() missing footer text %q:\n%s", want, view)
 		}
 	}
-	// Full-help core labels: r refresh, ? toggle help, q/esc quit, with em
+	// Help overlay core labels: r refresh, ? toggle help, q/esc quit, with em
 	// dashes in the non-action command and confirmation cells.
 	for _, row := range [][]string{
 		{"r", "refresh", "—", "—"},
@@ -76,7 +76,7 @@ func TestListOverlayOpensFromIdleWithQuestionMark(t *testing.T) {
 		{"q/esc", "quit", "—", "—"},
 	} {
 		if !helpRowPattern(row...).MatchString(view) {
-			t.Errorf("overlay View() missing full-help row %v:\n%s", row, view)
+			t.Errorf("overlay View() missing Help overlay row %v:\n%s", row, view)
 		}
 	}
 	// The overlay replaces the list: no rows or idle short help remain.
@@ -91,13 +91,13 @@ func TestListOverlayOpensFromIdleWithQuestionMark(t *testing.T) {
 	}
 }
 
-// TestListOverlayFullHelpShowsEnabledEntriesWithMetadata proves the overlay's
-// full help evaluates entries enabled in the underlying idle List at render
-// time: Profile entries keep their key, help-or-command, command, and
-// yes/no confirmation columns in merged order with conflicted key text, while
-// entries disabled in the underlying List (pagination without multiple pages,
-// filter bindings while filtering is disabled) are omitted.
-func TestListOverlayFullHelpShowsEnabledEntriesWithMetadata(t *testing.T) {
+// TestListOverlayShowsEnabledEntriesWithMetadata proves the Help overlay
+// evaluates entries enabled in the underlying idle List at render time:
+// Profile entries keep their key, help-or-command, command, and yes/no
+// confirmation cells in merged order with conflicted key text, while entries
+// disabled in the underlying List (pagination without multiple pages, filter
+// bindings while filtering is disabled) are omitted.
+func TestListOverlayShowsEnabledEntriesWithMetadata(t *testing.T) {
 	runner := &recordingRunner{}
 	model := newActionList(t, runner, overlayProfile(), "file1")
 	model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
@@ -111,11 +111,11 @@ func TestListOverlayFullHelpShowsEnabledEntriesWithMetadata(t *testing.T) {
 		{"o", "open $0", "open $0", "no"},
 		{"↑/k", "up", "—", "—"},
 		{"↓/j", "down", "—", "—"},
-		{"home/g", "go to start", "—", "—"},
-		{"end/G", "go to end", "—", "—"},
+		{"g/home", "go to start", "—", "—"},
+		{"G/end", "go to end", "—", "—"},
 	} {
 		if !helpRowPattern(row...).MatchString(view) {
-			t.Errorf("overlay View() missing full-help row %v:\n%s", row, view)
+			t.Errorf("overlay View() missing Help overlay row %v:\n%s", row, view)
 		}
 	}
 	// Merged order is preserved: core defaults, remaining Bubbles defaults,
@@ -128,7 +128,7 @@ func TestListOverlayFullHelpShowsEnabledEntriesWithMetadata(t *testing.T) {
 			continue
 		}
 		if idx < last {
-			t.Errorf("overlay full-help entry %q out of merged order:\n%s", anchor, view)
+			t.Errorf("overlay entry %q out of merged order:\n%s", anchor, view)
 		}
 		last = idx
 	}
@@ -457,7 +457,7 @@ func TestListOverlayErrorBannerAboveOverlayAndRestoredOnDismiss(t *testing.T) {
 }
 
 // manyBindingsProfile builds a Profile with n non-conflicting bindings whose
-// full-help rows overflow a short terminal.
+// Help overlay rows overflow a short terminal.
 func manyBindingsProfile(n int) config.Profile {
 	keys := []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
 		"a", "c", "e", "i", "m", "n", "p", "s", "t", "v", "w", "x", "y", "z"}
@@ -474,10 +474,10 @@ func manyBindingsProfile(n int) config.Profile {
 	return config.Profile{Name: "ls", KeyBindings: bindings}
 }
 
-// TestListOverlayWrapsRowsWithoutDroppingColumns proves full-help rows wrap
+// TestListOverlayWrapsRowsWithoutDroppingCells proves Help overlay rows wrap
 // to the terminal width without dropping the key, help-or-command, command,
-// or confirmation columns.
-func TestListOverlayWrapsRowsWithoutDroppingColumns(t *testing.T) {
+// or confirmation cells.
+func TestListOverlayWrapsRowsWithoutDroppingCells(t *testing.T) {
 	runner := &recordingRunner{}
 	deleteLabel := "delete"
 	profile := config.Profile{Name: "ls", KeyBindings: []config.KeyBinding{
@@ -494,7 +494,7 @@ func TestListOverlayWrapsRowsWithoutDroppingColumns(t *testing.T) {
 			t.Errorf("overlay line width = %d, want at most the terminal width 30: %q", got, line)
 		}
 	}
-	// Every column's content survives the wrap: key, label, the wrapped
+	// Every cell's content survives the wrap: key, label, the wrapped
 	// command words, the confirmation, and the em-dash non-action cells.
 	for _, want := range []string{"d", "delete", "tar", "czf", "archive.tgz", "$0", "yes", "—", "open $0", "no"} {
 		if !strings.Contains(view, want) {

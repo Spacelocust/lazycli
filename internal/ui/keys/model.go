@@ -33,8 +33,8 @@ type Entry struct {
 	Kind        Kind
 }
 
-// HelpRow is one Help overlay full-help row's column cells: key,
-// help-or-command, command, and confirmation.
+// HelpRow is one Help overlay row's cells: key, help-or-command, command,
+// and confirmation.
 type HelpRow struct {
 	Key           string
 	HelpOrCommand string
@@ -42,7 +42,7 @@ type HelpRow struct {
 	Confirm       string
 }
 
-// HelpRow returns the entry's full-help column cells. Non-action entries
+// HelpRow returns the entry's Help overlay row cells. Non-action entries
 // carry an em dash in the command and confirmation cells instead of fake
 // action metadata; Profile entries carry their Key binding's command and a
 // yes/no confirmation.
@@ -109,8 +109,8 @@ func (m Model) ActionFor(msg tea.KeyMsg) (Entry, bool) {
 }
 
 // ShortHelp returns the core and Profile entry bindings in merged order for
-// the idle short help line. Bubbles defaults are documented in full help
-// only, and filtering never reorders the remaining entries.
+// the idle short help line. Bubbles defaults are documented in the Help
+// overlay only, and filtering never reorders the remaining entries.
 func (m Model) ShortHelp() []key.Binding {
 	var bindings []key.Binding
 	for _, e := range m.merged {
@@ -122,23 +122,23 @@ func (m Model) ShortHelp() []key.Binding {
 	return bindings
 }
 
-// FullHelp returns every merged entry in merged order: core defaults, remaining
-// Bubbles defaults in KeyMap order, then Profile entries with conflicts in
-// their default slots and new entries in config order.
-func (m Model) FullHelp() []Entry {
+// OverlayEntries returns every merged entry in merged order: core defaults,
+// remaining Bubbles defaults in KeyMap order, then Profile entries with
+// conflicts in their default slots and new entries in config order.
+func (m Model) OverlayEntries() []Entry {
 	return append([]Entry(nil), m.merged...)
 }
 
-// EnabledFullHelp re-merges the Profile into liveDefaults — the core and
-// Bubbles default entries carrying the underlying List's current enabled
+// EnabledOverlayEntries re-merges the Profile into liveDefaults — the core
+// and Bubbles default entries carrying the underlying List's current enabled
 // state — and returns the merged entries enabled there, in merged order.
 // Entries disabled in the underlying idle List (filter bindings while
 // filtering is disabled, pagination bindings without multiple pages) are
 // omitted. Modal suspension hides nothing: only the underlying List's
 // enabled state filters entries, so suspended-but-enabled Profile, refresh,
 // and help entries remain documented while the Help overlay is open.
-func (m Model) EnabledFullHelp(liveDefaults []Entry) []Entry {
-	merged := NewModel(m.profile, liveDefaults).FullHelp()
+func (m Model) EnabledOverlayEntries(liveDefaults []Entry) []Entry {
+	merged := NewModel(m.profile, liveDefaults).OverlayEntries()
 	entries := make([]Entry, 0, len(merged))
 	for _, e := range merged {
 		if !e.Binding.Enabled() {
@@ -151,7 +151,8 @@ func (m Model) EnabledFullHelp(liveDefaults []Entry) []Entry {
 
 // coalesceDefaults claims each default key for the first group that has it,
 // strips claimed keys from later groups, and drops groups left empty or
-// without help text.
+// without help text. A group that loses no key keeps its original help key
+// text; only a group whose keys changed gets its key text re-derived.
 func coalesceDefaults(defaults []Entry) []Entry {
 	claimed := make(map[string]bool)
 	merged := make([]Entry, 0, len(defaults))
@@ -160,8 +161,10 @@ func coalesceDefaults(defaults []Entry) []Entry {
 			continue
 		}
 		var keys []string
+		changed := false
 		for _, k := range e.Binding.Keys() {
 			if claimed[k] {
+				changed = true
 				continue
 			}
 			claimed[k] = true
@@ -170,7 +173,10 @@ func coalesceDefaults(defaults []Entry) []Entry {
 		if len(keys) == 0 {
 			continue
 		}
-		merged = append(merged, withKeys(e, keys))
+		if changed {
+			e = withKeys(e, keys)
+		}
+		merged = append(merged, e)
 	}
 	return merged
 }
@@ -213,8 +219,9 @@ func insertEntry(entries []Entry, slot int, e Entry) []Entry {
 	return entries
 }
 
-// withKeys rebuilds the entry binding with the given keys, deriving the help
-// key text from the remaining keys and preserving the enabled state.
+// withKeys rebuilds a changed group's binding with its remaining keys,
+// re-deriving the help key text and preserving the enabled state. Groups
+// whose keys did not change keep their original help text.
 func withKeys(e Entry, keys []string) Entry {
 	b := key.NewBinding(key.WithKeys(keys...), key.WithHelp(helpKeyText(keys), e.Binding.Help().Desc))
 	b.SetEnabled(e.Binding.Enabled())

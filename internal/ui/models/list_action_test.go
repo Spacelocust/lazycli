@@ -285,7 +285,7 @@ func TestListTrailingPlaceholderActionReceivesExactCapturedArgument(t *testing.T
 		}
 	})
 
-	t.Run("final field passes the raw remainder as one argument", func(t *testing.T) {
+	t.Run("final field passes the raw Row substring as one argument", func(t *testing.T) {
 		runner := &recordingRunner{}
 		profile := config.Profile{Name: "ls", KeyBindings: []config.KeyBinding{
 			{Key: "o", Command: "mv $0 $1"},
@@ -301,7 +301,7 @@ func TestListTrailingPlaceholderActionReceivesExactCapturedArgument(t *testing.T
 		}
 		wantArgs := []string{"a", "b  c"}
 		if got := runner.runArgs(); len(got) != 1 || !reflect.DeepEqual(got[0], wantArgs) {
-			t.Errorf("run argv = %q, want exactly one action with earlier single field and raw remainder %q", got, wantArgs)
+			t.Errorf("run argv = %q, want exactly one action with earlier single field and raw Row substring %q", got, wantArgs)
 		}
 	})
 }

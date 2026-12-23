@@ -14,7 +14,7 @@ import (
 const (
 	overlayFooterBase   = "? / esc close • q quit • ctrl+c quit"
 	overlayFooterScroll = "↑/↓ row • pgup/pgdn page"
-	overlayColumnGap    = "  "
+	overlayCellGap      = "  "
 )
 
 // openOverlay opens the Help overlay from idle with the overlay scroll reset
@@ -81,7 +81,7 @@ func (l *List) clampOverlayScroll() {
 }
 
 // overlayView renders the full-screen Help overlay: an existing action or
-// refresh error as a full-width banner on top, the wrapped full-help rows
+// refresh error as a full-width banner on top, the wrapped Help overlay rows
 // below it, and the settled footer pinned to the bottom.
 func (l *List) overlayView() string {
 	lines, bodyHeight, maxScroll := l.overlayLayout()
@@ -104,9 +104,9 @@ func (l *List) overlayView() string {
 	return strings.Join(parts, "\n")
 }
 
-// overlayLayout returns the wrapped full-help display lines at the current
-// width, the visible body height between the banner and the footer, and the
-// maximum scroll offset.
+// overlayLayout returns the wrapped Help overlay display lines at the
+// current width, the visible body height between the banner and the footer,
+// and the maximum scroll offset.
 func (l *List) overlayLayout() (lines []string, bodyHeight, maxScroll int) {
 	lines = l.overlayLines()
 	width := max(l.width, 1)
@@ -134,10 +134,7 @@ func (l *List) overlayBanner() string {
 	if l.err == nil {
 		return ""
 	}
-	text := "Error: " + l.err.Error()
-	if l.actionErr {
-		text = "Action error: " + l.err.Error()
-	}
+	text := l.errorHeading() + l.err.Error()
 	return lipgloss.NewStyle().Width(max(l.width, 1)).Bold(true).Render(text)
 }
 
@@ -151,15 +148,15 @@ func (l *List) overlayFooter(overflow bool, width int) string {
 	return lipgloss.NewStyle().Width(width).Render(text)
 }
 
-// overlayLines returns the full-help display lines at the current width. The
-// entries are the merged keys model entries enabled in the underlying idle
-// List, evaluated at render time; modal suspension hides nothing. Each entry
-// renders as key / help-or-command / command / confirmation columns, and rows
-// that exceed the terminal width wrap without dropping columns.
+// overlayLines returns the Help overlay display lines at the current width.
+// The entries are the merged keys model entries enabled in the underlying
+// idle List, evaluated at render time; modal suspension hides nothing. Each
+// entry renders as key / help-or-command / command / confirmation cells, and
+// rows that exceed the terminal width wrap without dropping cells.
 func (l *List) overlayLines() []string {
-	defaults := l.keys.CoreFullHelpEntries()
+	defaults := l.keys.CoreOverlayEntries()
 	defaults = append(defaults, keys.BubblesEntries(l.list.KeyMap)...)
-	entries := l.actions.EnabledFullHelp(defaults)
+	entries := l.actions.EnabledOverlayEntries(defaults)
 
 	rows := make([]keys.HelpRow, 0, len(entries))
 	var keyWidth, helpWidth, commandWidth int
@@ -174,9 +171,9 @@ func (l *List) overlayLines() []string {
 	width := max(l.width, 1)
 	lines := make([]string, 0, len(rows))
 	for _, row := range rows {
-		line := padCell(row.Key, keyWidth) + overlayColumnGap +
-			padCell(row.HelpOrCommand, helpWidth) + overlayColumnGap +
-			padCell(row.Command, commandWidth) + overlayColumnGap +
+		line := padCell(row.Key, keyWidth) + overlayCellGap +
+			padCell(row.HelpOrCommand, helpWidth) + overlayCellGap +
+			padCell(row.Command, commandWidth) + overlayCellGap +
 			row.Confirm
 		if lipgloss.Width(line) <= width {
 			lines = append(lines, line)

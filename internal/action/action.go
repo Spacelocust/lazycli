@@ -164,8 +164,8 @@ func scanFields(raw string) []fieldSpan {
 // repeated, internal, and trailing spaces exactly. A final $0 starts at the
 // Row start, preserving leading whitespace. For non-zero fields the
 // whitespace prefix before the field must be a single whitespace character: a
-// multi-space prefix is ambiguous about where the remainder starts and fails
-// closed with a visible error instead of guessing.
+// multi-space prefix is ambiguous about where the captured substring starts
+// and fails closed with a visible error instead of guessing.
 func trailingCapture(raw string, spans []fieldSpan, index int) (string, error) {
 	if index == 0 {
 		if strings.TrimSpace(raw) == "" {

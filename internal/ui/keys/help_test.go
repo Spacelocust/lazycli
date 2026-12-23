@@ -10,22 +10,22 @@ import (
 )
 
 // liveDefaults builds the render-time default entries the way models.List
-// does for the Help overlay: core entries with full-help labels first, then
-// the Bubbles list defaults carrying the underlying List's current enabled
-// state.
+// does for the Help overlay: core entries with their Help overlay labels
+// first, then the Bubbles list defaults carrying the underlying List's
+// current enabled state.
 func liveDefaults(km list.KeyMap) []keys.Entry {
 	lk := keys.NewListKeyMap()
-	defaults := lk.CoreFullHelpEntries()
+	defaults := lk.CoreOverlayEntries()
 	return append(defaults, keys.BubblesEntries(km)...)
 }
 
-func TestCoreFullHelpEntriesUseFullHelpLabels(t *testing.T) {
+func TestCoreOverlayEntriesUseOverlayLabels(t *testing.T) {
 	lk := keys.NewListKeyMap()
 	short := lk.CoreEntries()
-	full := lk.CoreFullHelpEntries()
+	full := lk.CoreOverlayEntries()
 
 	if len(full) != len(short) {
-		t.Fatalf("CoreFullHelpEntries() returned %d entries, want %d like CoreEntries()", len(full), len(short))
+		t.Fatalf("CoreOverlayEntries() returned %d entries, want %d like CoreEntries()", len(full), len(short))
 	}
 	for i := range short {
 		if got, want := full[i].Binding.Keys(), short[i].Binding.Keys(); !equalStrings(got, want) {
@@ -46,7 +46,7 @@ func TestCoreFullHelpEntriesUseFullHelpLabels(t *testing.T) {
 			}
 		}
 		if !found {
-			t.Errorf("CoreFullHelpEntries() missing core entry %q", want.key)
+			t.Errorf("CoreOverlayEntries() missing core entry %q", want.key)
 		}
 	}
 	// The short-help labels are unchanged.
@@ -65,7 +65,7 @@ func TestEntryHelpRowCells(t *testing.T) {
 	}}, liveDefaults(list.DefaultKeyMap()))
 
 	var profileRow, blankRow, coreRow, bubblesRow *keys.HelpRow
-	for _, e := range model.EnabledFullHelp(liveDefaults(list.DefaultKeyMap())) {
+	for _, e := range model.EnabledOverlayEntries(liveDefaults(list.DefaultKeyMap())) {
 		row := e.HelpRow()
 		switch {
 		case e.Kind == keys.KindProfile && e.Binding.Help().Key == "d":
@@ -79,7 +79,7 @@ func TestEntryHelpRowCells(t *testing.T) {
 		}
 	}
 	if profileRow == nil || blankRow == nil || coreRow == nil || bubblesRow == nil {
-		t.Fatal("EnabledFullHelp() missing expected entries")
+		t.Fatal("EnabledOverlayEntries() missing expected entries")
 	}
 
 	if got, want := *profileRow, (keys.HelpRow{Key: "d", HelpOrCommand: "delete", Command: "rm -rf $0", Confirm: "yes"}); got != want {
@@ -99,13 +99,13 @@ func TestEntryHelpRowCells(t *testing.T) {
 	}
 }
 
-// TestEnabledFullHelpEvaluatesEnabledEntriesAtRenderTime proves the Help
-// overlay's full help omits entries disabled in the underlying idle List
-// (filter bindings while filtering is disabled, pagination bindings without
-// multiple pages) while keeping every enabled entry — Profile actions
-// included — in merged order. Modal suspension hides nothing: the query only
-// looks at the underlying List's enabled state.
-func TestEnabledFullHelpEvaluatesEnabledEntriesAtRenderTime(t *testing.T) {
+// TestEnabledOverlayEntriesEvaluatesEnabledEntriesAtRenderTime proves the
+// Help overlay omits entries disabled in the underlying idle List (filter
+// bindings while filtering is disabled, pagination bindings without multiple
+// pages) while keeping every enabled entry — Profile actions included — in
+// merged order. Modal suspension hides nothing: the query only looks at the
+// underlying List's enabled state.
+func TestEnabledOverlayEntriesEvaluatesEnabledEntriesAtRenderTime(t *testing.T) {
 	profile := config.Profile{Name: "ls", KeyBindings: []config.KeyBinding{
 		{Key: "d", Command: "rm -rf $0", Confirm: true},
 		{Key: "o", Command: "open $0"},
@@ -123,18 +123,18 @@ func TestEnabledFullHelpEvaluatesEnabledEntriesAtRenderTime(t *testing.T) {
 	km.CancelWhileFiltering.SetEnabled(false)
 	km.AcceptWhileFiltering.SetEnabled(false)
 
-	entries := model.EnabledFullHelp(liveDefaults(km))
+	entries := model.EnabledOverlayEntries(liveDefaults(km))
 	var descs []string
 	for _, e := range entries {
 		descs = append(descs, e.Binding.Help().Desc)
 		if !e.Binding.Enabled() {
-			t.Errorf("EnabledFullHelp() returned disabled entry %q", e.Binding.Help().Key)
+			t.Errorf("EnabledOverlayEntries() returned disabled entry %q", e.Binding.Help().Key)
 		}
 	}
 	for _, omitted := range []string{"next page", "prev page", "filter", "clear filter", "cancel", "apply filter"} {
 		for _, d := range descs {
 			if d == omitted {
-				t.Errorf("EnabledFullHelp() contains %q, want entries disabled in the underlying List omitted: %v", omitted, descs)
+				t.Errorf("EnabledOverlayEntries() contains %q, want entries disabled in the underlying List omitted: %v", omitted, descs)
 			}
 		}
 	}
@@ -143,7 +143,7 @@ func TestEnabledFullHelpEvaluatesEnabledEntriesAtRenderTime(t *testing.T) {
 	// default slot and the new Profile o entry last.
 	want := []string{"refresh", "toggle help", "quit", "up", "down", "rm -rf $0", "go to start", "go to end", "open $0"}
 	if !equalStrings(descs, want) {
-		t.Errorf("EnabledFullHelp() descs = %v, want %v", descs, want)
+		t.Errorf("EnabledOverlayEntries() descs = %v, want %v", descs, want)
 	}
 
 	// With multiple pages the pagination groups are enabled again and keep
@@ -152,26 +152,27 @@ func TestEnabledFullHelpEvaluatesEnabledEntriesAtRenderTime(t *testing.T) {
 	// o entry stays last.
 	km.NextPage.SetEnabled(true)
 	km.PrevPage.SetEnabled(true)
-	entries = model.EnabledFullHelp(liveDefaults(km))
+	entries = model.EnabledOverlayEntries(liveDefaults(km))
 	descs = descs[:0]
 	for _, e := range entries {
 		descs = append(descs, e.Binding.Help().Desc)
 	}
 	want = []string{"refresh", "toggle help", "quit", "up", "down", "rm -rf $0", "next page", "prev page", "go to start", "go to end", "open $0"}
 	if !equalStrings(descs, want) {
-		t.Errorf("EnabledFullHelp() with pages descs = %v, want %v", descs, want)
+		t.Errorf("EnabledOverlayEntries() with pages descs = %v, want %v", descs, want)
 	}
 }
 
-// TestEnabledFullHelpKeepsSuspendedButEnabledEntries proves modal suspension
-// hides nothing: every entry enabled in the underlying idle List is returned
-// even though the overlay suspends Profile actions and refresh while open.
-func TestEnabledFullHelpKeepsSuspendedButEnabledEntries(t *testing.T) {
+// TestEnabledOverlayEntriesKeepsSuspendedButEnabledEntries proves modal
+// suspension hides nothing: every entry enabled in the underlying idle List
+// is returned even though the overlay suspends Profile actions and refresh
+// while open.
+func TestEnabledOverlayEntriesKeepsSuspendedButEnabledEntries(t *testing.T) {
 	profile := config.Profile{Name: "ls", KeyBindings: []config.KeyBinding{
 		{Key: "d", Command: "rm -rf $0"},
 	}}
 	model := keys.NewModel(profile, liveDefaults(list.DefaultKeyMap()))
-	entries := model.EnabledFullHelp(liveDefaults(list.DefaultKeyMap()))
+	entries := model.EnabledOverlayEntries(liveDefaults(list.DefaultKeyMap()))
 	var keys_ []string
 	for _, e := range entries {
 		keys_ = append(keys_, e.Binding.Help().Key)
@@ -184,7 +185,7 @@ func TestEnabledFullHelpKeepsSuspendedButEnabledEntries(t *testing.T) {
 			}
 		}
 		if !found {
-			t.Errorf("EnabledFullHelp() keys = %v, want the enabled entry %q kept despite modal suspension", keys_, want)
+			t.Errorf("EnabledOverlayEntries() keys = %v, want the enabled entry %q kept despite modal suspension", keys_, want)
 		}
 	}
 }

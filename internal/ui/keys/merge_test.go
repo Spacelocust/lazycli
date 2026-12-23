@@ -86,7 +86,7 @@ func countEntriesClaiming(entries []keys.Entry, k string) int {
 
 func TestNewModelCoalescesDuplicateDefaults(t *testing.T) {
 	model := newMergedModel(config.Profile{Name: "read-only"})
-	entries := model.FullHelp()
+	entries := model.OverlayEntries()
 
 	// q, esc, and ? are each claimed by exactly one surviving default entry:
 	// the core quit and core help entries absorb the duplicate Bubbles groups.
@@ -105,6 +105,24 @@ func TestNewModelCoalescesDuplicateDefaults(t *testing.T) {
 					t.Errorf("Bubbles default entry %q still claims coalesced key %q", e.Binding.Help().Key, k)
 				}
 			}
+		}
+	}
+
+	// Groups that lost no key keep Bubbles' original help key text; only a
+	// group whose keys changed gets re-derived text.
+	keyText := map[string]string{}
+	for _, e := range entries {
+		keyText[e.Binding.Help().Desc] = e.Binding.Help().Key
+	}
+	for desc, want := range map[string]string{
+		"next page":    "→/l/pgdn",
+		"prev page":    "←/h/pgup",
+		"go to start":  "g/home",
+		"go to end":    "G/end",
+		"apply filter": "enter/tab/shift+tab/ctrl+k/ctrl+j",
+	} {
+		if got := keyText[desc]; got != want {
+			t.Errorf("%q key text = %q, want %q", desc, got, want)
 		}
 	}
 
@@ -129,7 +147,7 @@ func TestNewModelMergedOrderWithGroupedConflicts(t *testing.T) {
 		{Key: "u", Label: &moveLabel, Command: "cd $0"},
 	}})
 
-	entries := model.FullHelp()
+	entries := model.OverlayEntries()
 	// Core r/?/quit defaults first, remaining Bubbles defaults in KeyMap
 	// order, conflicted Profile entries in their default group slots, and the
 	// new Profile entry appended last in config order.
@@ -138,7 +156,7 @@ func TestNewModelMergedOrderWithGroupedConflicts(t *testing.T) {
 		"↑/k", "↓/j",
 		"d", "→/l/pgdn/f",
 		"u", "←/h/pgup/b",
-		"home/g", "end/G",
+		"g/home", "G/end",
 		"/",
 		"enter/tab/shift+tab/ctrl+k/ctrl+j",
 		"o",
@@ -201,7 +219,7 @@ func TestNewModelSingleKeyGroupConflicts(t *testing.T) {
 		{Key: "r", Command: "top"},
 		{Key: "q", Command: "echo q"},
 	}})
-	entries := model.FullHelp()
+	entries := model.OverlayEntries()
 
 	// The Profile entry takes the emptied refresh group's slot, and the quit
 	// group keeps only esc with updated key text.
@@ -234,7 +252,7 @@ func TestNewModelPartialConflictUpdatesGroupKeyText(t *testing.T) {
 	model := newMergedModel(config.Profile{Name: "ls", KeyBindings: []config.KeyBinding{
 		{Key: "l", Command: "less $0"},
 	}})
-	entries := model.FullHelp()
+	entries := model.OverlayEntries()
 
 	var profileIdx, groupIdx = -1, -1
 	for i, e := range entries {
@@ -295,7 +313,7 @@ func TestNewModelLabelFallbackAndMetadata(t *testing.T) {
 	}})
 
 	var byKey = map[string]keys.Entry{}
-	for _, e := range model.FullHelp() {
+	for _, e := range model.OverlayEntries() {
 		if e.Kind == keys.KindProfile {
 			byKey[e.Binding.Help().Key] = e
 		}

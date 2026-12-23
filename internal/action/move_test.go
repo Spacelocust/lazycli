@@ -20,8 +20,8 @@ func TestPrepareBuildsMovePlanWithCapturedTarget(t *testing.T) {
 		{name: "final zero captures the whole Row", command: "cd $0", row: "my dir", wantTarget: "my dir"},
 		{name: "final zero preserves leading spaces", command: "cd $0", row: "  padded row", wantTarget: "  padded row"},
 		{name: "final zero preserves repeated and trailing spaces", command: "cd $0", row: "a  b ", wantTarget: "a  b "},
-		{name: "final field captures the raw remainder", command: "cd $1", row: "a b c", wantTarget: "b c"},
-		{name: "aligned column captures the raw remainder", command: "cd $8", row: "p u g s m d y t my dir", wantTarget: "my dir"},
+		{name: "final field captures the raw Row substring", command: "cd $1", row: "a b c", wantTarget: "b c"},
+		{name: "distant field captures the raw Row substring", command: "cd $8", row: "p u g s m d y t my dir", wantTarget: "my dir"},
 		{name: "extra whitespace keeps the exact Move form", command: "cd  $0", row: "sub", wantTarget: "sub"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

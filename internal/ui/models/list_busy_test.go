@@ -49,7 +49,7 @@ func TestListActionFailureShowsDistinctErrorWithoutRefreshOrRepetition(t *testin
 	}
 
 	view := model.View()
-	for _, want := range []string{"Action error", "boom", "r to refresh"} {
+	for _, want := range []string{"Action error", "boom", "r to refresh rows only", "the action is not repeated"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("View() = %q, want action failure text containing %q", view, want)
 		}

@@ -32,7 +32,7 @@ func (l *List) openOverlay() {
 func (l *List) closeOverlay() {
 	l.overlay = false
 	l.overlayScroll = 0
-	height := max(l.height-shortHelpHeight, 1)
+	height := l.listHeight()
 	if l.list.Width() != l.width || l.list.Height() != height {
 		l.list.SetWidth(l.width)
 		l.list.SetHeight(height)

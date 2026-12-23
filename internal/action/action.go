@@ -77,7 +77,8 @@ func (p Plan) Interactive() bool { return p.interactive }
 // placeholder: it captures the original Row substring from the start of field
 // N through the end as one argument, preserving repeated, internal, and
 // trailing spaces; a final $0 starts at the Row start. Earlier Placeholders
-// remain single whitespace-separated fields. Error precedence is no
+// remain single whitespace-separated fields. A ${N} Placeholder always
+// captures exactly field N, including in the final argument position. Error precedence is no
 // selection, then invalid grammar or Move form, then missing field or empty
 // capture, then ambiguous whitespace. Preparation failures perform no
 // operation.
@@ -112,7 +113,7 @@ func Prepare(binding Binding, row Row, selected bool) (Plan, error) {
 			argv[i] = arg
 			continue
 		}
-		if i == len(parsed.argv)-1 {
+		if i == len(parsed.argv)-1 && !parsed.exact[i] {
 			capture, err := trailingCapture(raw, spans, index)
 			if err != nil {
 				return Plan{}, err
@@ -201,7 +202,8 @@ func whitespaceRun(s string) int {
 // ValidateBinding and Prepare, so no second parser is introduced.
 type parsedBinding struct {
 	argv         []string
-	placeholders []int // Placeholder index per argv entry, -1 for literal arguments.
+	placeholders []int  // Placeholder index per argv entry, -1 for literal arguments.
+	exact        []bool // `${N}` entries: exact field even in final position.
 	interactive  bool
 	move         bool // Move: only the exact cd $N argv form.
 }
@@ -217,20 +219,22 @@ func parseBinding(binding Binding) (*parsedBinding, error) {
 		}
 	}
 	placeholders := make([]int, len(argv))
+	exact := make([]bool, len(argv))
 	for i, arg := range argv {
-		index, ok, err := parsePlaceholder(arg)
+		index, isExact, ok, err := parsePlaceholder(arg)
 		if err != nil {
 			return nil, err
 		}
 		if ok {
 			placeholders[i] = index
+			exact[i] = isExact
 		} else {
 			placeholders[i] = -1
 		}
 	}
-	parsed := &parsedBinding{argv: argv, placeholders: placeholders, interactive: binding.Interactive}
+	parsed := &parsedBinding{argv: argv, placeholders: placeholders, exact: exact, interactive: binding.Interactive}
 	if argv[0] == "cd" {
-		if len(argv) != 2 || placeholders[1] < 0 {
+		if len(argv) != 2 || placeholders[1] < 0 || exact[1] {
 			return nil, fmt.Errorf("unsupported cd form %q: only exact cd $N is recognized as Move", binding.Command)
 		}
 		parsed.move = true
@@ -246,28 +250,44 @@ func parseBinding(binding Binding) (*parsedBinding, error) {
 // math.MaxInt32, or an invalid $ form. Multiple Placeholders per command are
 // allowed; leading zeros, overflow, embedded Placeholders, and every other $
 // form are rejected.
-func parsePlaceholder(arg string) (index int, ok bool, err error) {
+// parsePlaceholder parses one argv entry. It returns the zero-based field
+// index, whether the ${N} exact-field form was used, whether the entry is a
+// placeholder at all, and any grammar error. $N and ${N} share the canonical
+// decimal index rules; they differ only in Prepare, where a final $N captures
+// through the end of the Row while ${N} always captures exactly field N.
+func parsePlaceholder(arg string) (index int, exact bool, ok bool, err error) {
 	if !strings.ContainsRune(arg, '$') {
-		return 0, false, nil
+		return 0, false, false, nil
 	}
-	if !strings.HasPrefix(arg, "$") {
-		return 0, false, fmt.Errorf("invalid placeholder %q: must occupy a whole argument of the form $N", arg)
+	form := "$N"
+	var digits string
+	switch {
+	case strings.HasPrefix(arg, "${"):
+		if !strings.HasSuffix(arg, "}") {
+			return 0, false, false, fmt.Errorf("invalid placeholder %q: must be ${N} with a closing brace", arg)
+		}
+		form = "${N}"
+		exact = true
+		digits = arg[2 : len(arg)-1]
+	case strings.HasPrefix(arg, "$"):
+		digits = arg[1:]
+	default:
+		return 0, false, false, fmt.Errorf("invalid placeholder %q: must occupy a whole argument of the form $N or ${N}", arg)
 	}
-	digits := arg[1:]
 	if digits == "" || strings.ContainsRune(digits, '$') {
-		return 0, false, fmt.Errorf("invalid placeholder %q: must be $N with a canonical decimal index", arg)
+		return 0, false, false, fmt.Errorf("invalid placeholder %q: must be %s with a canonical decimal index", arg, form)
 	}
 	for _, r := range digits {
 		if r < '0' || r > '9' {
-			return 0, false, fmt.Errorf("invalid placeholder %q: must be $N with a canonical decimal index", arg)
+			return 0, false, false, fmt.Errorf("invalid placeholder %q: must be %s with a canonical decimal index", arg, form)
 		}
 	}
 	if len(digits) > 1 && digits[0] == '0' {
-		return 0, false, fmt.Errorf("invalid placeholder %q: leading zeros are not allowed", arg)
+		return 0, false, false, fmt.Errorf("invalid placeholder %q: leading zeros are not allowed", arg)
 	}
 	n, err := strconv.ParseInt(digits, 10, 64)
 	if err != nil || n > math.MaxInt32 {
-		return 0, false, fmt.Errorf("invalid placeholder %q: index must be between 0 and %d", arg, math.MaxInt32)
+		return 0, false, false, fmt.Errorf("invalid placeholder %q: index must be between 0 and %d", arg, math.MaxInt32)
 	}
-	return int(n), true, nil
+	return int(n), exact, true, nil
 }

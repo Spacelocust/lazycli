@@ -37,11 +37,11 @@ An **Action** that temporarily yields terminal control to its child process.
 _Avoid_: Foreground action
 
 **Placeholder**:
-A `$N` reference to the zero-based, whitespace-separated field N of the selected **Row**, occupying a complete command argument. N uses canonical decimal notation: `0` or a nonzero digit followed by digits. Multiple **Placeholders** are allowed; other `$` forms are invalid.
+A `$N` or `${N}` reference to the zero-based, whitespace-separated field N of the selected **Row**, occupying a complete command argument. N uses canonical decimal notation: `0` or a nonzero digit followed by digits. Multiple **Placeholders** are allowed; other `$` forms are invalid. `${N}` always means exactly field N; a final-argument `$N` is a **Trailing placeholder** instead.
 _Avoid_: Column variable
 
 **Trailing placeholder**:
-A **Placeholder** in the final command argument that preserves the original **Row** substring from the start of field N through the end, including repeated spaces. `$0` starts at the Row start; ambiguous multi-space prefixes for non-zero fields are rejected.
+A **Placeholder** in the final command argument that preserves the original **Row** substring from the start of field N through the end, including repeated spaces. `$0` starts at the Row start; ambiguous multi-space prefixes for non-zero fields are rejected. A final-argument `${N}` is an exact-field **Placeholder**, not a **Trailing placeholder**.
 _Avoid_: Remainder variable
 
 **Move**:

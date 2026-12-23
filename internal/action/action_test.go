@@ -109,7 +109,6 @@ func TestValidateBindingRejectsInvalidPlaceholders(t *testing.T) {
 		"echo $$",
 		"echo $x",
 		"echo $-1",
-		"echo ${0}",
 		"echo $0.5",
 		"echo $ 0",
 		"echo $0a",

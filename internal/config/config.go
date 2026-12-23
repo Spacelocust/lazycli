@@ -28,6 +28,7 @@ type Profile struct {
 	RegisteredCommands []string     `yaml:"registered_commands"`
 	KeyBindings        []KeyBinding `yaml:"key_bindings"`
 	LinesToSkip        int          `yaml:"lines_to_skip"`
+	ShowHeader         bool         `yaml:"show_header"`
 }
 
 type Config struct {
@@ -46,6 +47,7 @@ type rawProfile struct {
 	RegisteredCommands []string        `yaml:"registered_commands"`
 	KeyBindings        []rawKeyBinding `yaml:"key_bindings"`
 	LinesToSkip        int             `yaml:"lines_to_skip"`
+	ShowHeader         bool            `yaml:"show_header"`
 }
 
 type rawKeyBinding struct {
@@ -128,6 +130,7 @@ func convert(raw rawConfig) (Config, error) {
 			Name:               rp.Name,
 			RegisteredCommands: rp.RegisteredCommands,
 			LinesToSkip:        rp.LinesToSkip,
+			ShowHeader:         rp.ShowHeader,
 		}
 		if profile.LinesToSkip < 0 {
 			return Config{}, profileError(i, rp.Name, "lines_to_skip",

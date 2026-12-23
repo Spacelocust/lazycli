@@ -48,6 +48,7 @@ func run(args []string) error {
 		Runner:      command.OSRunner{},
 		Handoff:     ui.ExecHandoff{},
 		LinesToSkip: profile.LinesToSkip,
+		ShowHeader:  profile.ShowHeader,
 		Workspace:   workspace.New(invocationDir),
 	})
 	defer model.Close()

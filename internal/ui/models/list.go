@@ -52,7 +52,10 @@ type Deps struct {
 	Runner      command.Runner
 	Handoff     ui.Handoff
 	LinesToSkip int
-	Workspace   *workspace.Workspace
+	// ShowHeader renders the lines skipped by LinesToSkip as a non-selectable
+	// header above the Rows instead of dropping them.
+	ShowHeader bool
+	Workspace  *workspace.Workspace
 }
 
 type List struct {
@@ -65,6 +68,8 @@ type List struct {
 	handoff       ui.Handoff
 	workspace     *workspace.Workspace
 	linesToSkip   int
+	showHeader    bool
+	header        []string
 	phase         phase
 	pending       *pendingAction
 	overlay       bool
@@ -101,6 +106,7 @@ func NewList(deps Deps) *List {
 		handoff:     deps.Handoff,
 		workspace:   deps.Workspace,
 		linesToSkip: deps.LinesToSkip,
+		showHeader:  deps.ShowHeader,
 		width:       initialWidth,
 		height:      initialHeight,
 		ctx:         ctx,
@@ -145,11 +151,25 @@ func (l *List) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		l.err = nil
 		l.actionErr = false
 		return l, l.refreshCmd()
-	case ui.UpdateMsg[[]list.Item]:
+	case ui.UpdateMsg[[]string]:
 		l.phase = phaseIdle
 		l.err = nil
 		l.actionErr = false
-		return l, l.list.SetItems(msg.Value)
+		output := msg.Value
+		skip := min(max(l.linesToSkip, 0), len(output))
+		// Skipped lines either disappear (default) or render as a header above
+		// the Rows; they never become Rows, so $N indexing is unchanged.
+		if l.showHeader {
+			l.header = output[:skip]
+		} else {
+			l.header = nil
+		}
+		rows := make([]list.Item, len(output)-skip)
+		for i, line := range output[skip:] {
+			rows[i] = components.Row(line)
+		}
+		l.list.SetHeight(l.listHeight())
+		return l, l.list.SetItems(rows)
 	case tea.WindowSizeMsg:
 		l.helpWidth = max(msg.Width-shortHelpPadding, 0)
 		l.width = msg.Width
@@ -162,7 +182,7 @@ func (l *List) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return l, nil
 		}
 		l.list.SetWidth(msg.Width)
-		l.list.SetHeight(max(msg.Height-shortHelpHeight, 1))
+		l.list.SetHeight(l.listHeight())
 		return l, nil
 	case tea.KeyMsg:
 		return l.updateKey(msg)
@@ -391,7 +411,19 @@ func (l *List) View() string {
 		}
 		return l.errorHeading() + l.err.Error() + "\n\nPress r to retry, q to quit."
 	}
-	return l.list.View() + "\n" + ui.HelpStyle.Render(l.shortHelpLine())
+	view := l.list.View() + "\n" + ui.HelpStyle.Render(l.shortHelpLine())
+	if len(l.header) > 0 {
+		// shortcut: header lines render unwrapped; a header wider than the
+		// terminal overflows instead of wrapping, upgrade if that matters.
+		view = strings.Join(l.header, "\n") + "\n" + view
+	}
+	return view
+}
+
+// listHeight is the terminal rows left for the List after the optional
+// header and the short help line.
+func (l *List) listHeight() int {
+	return max(l.height-shortHelpHeight-len(l.header), 1)
 }
 
 // confirmView renders the centered confirmation modal: the frozen selected
@@ -416,13 +448,7 @@ func (l *List) refreshCmd() tea.Cmd {
 			return ui.RefreshErrorMsg{Err: err}
 		}
 
-		skip := min(max(l.linesToSkip, 0), len(output))
-		rows := make([]list.Item, len(output)-skip)
-		for i, line := range output[skip:] {
-			rows[i] = components.Row(line)
-		}
-
-		return ui.UpdateMsg[[]list.Item]{Value: rows}
+		return ui.UpdateMsg[[]string]{Value: output}
 	}
 }
 

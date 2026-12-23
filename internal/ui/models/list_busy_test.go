@@ -8,13 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/Spacelocust/lazycli/internal/command"
 	"github.com/Spacelocust/lazycli/internal/config"
 	"github.com/Spacelocust/lazycli/internal/ui"
-	"github.com/Spacelocust/lazycli/internal/ui/components"
 	"github.com/Spacelocust/lazycli/internal/ui/models"
 	"github.com/Spacelocust/lazycli/internal/workspace"
 )
@@ -198,11 +196,7 @@ func newBlockingList(t *testing.T, runner command.Runner, profile config.Profile
 		t.Fatalf("New() error = %v", err)
 	}
 	model := models.NewList(models.Deps{Cmd: cmd, Profile: profile, Runner: runner, Handoff: &fakeHandoff{}, Workspace: workspace.New(t.TempDir())})
-	items := make([]list.Item, len(rows))
-	for i, row := range rows {
-		items[i] = components.Row(row)
-	}
-	model.Update(ui.UpdateMsg[[]list.Item]{Value: items})
+	model.Update(ui.UpdateMsg[[]string]{Value: rows})
 	return model
 }
 

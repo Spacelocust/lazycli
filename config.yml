@@ -24,7 +24,18 @@ profiles:
         command: rm -rf $8
         confirm: true
       - key: o
-        command: open $8
+        command: nano $8
+        interactive: true
       - key: u
         command: cd $8
     lines_to_skip: 1
+  - name: podman ps
+    registered_commands:
+      - podman ps
+      - podman ps -a
+    key_bindings:
+      - key: d
+        command: podman rm ${0}
+        confirm: true
+    lines_to_skip: 1
+    show_header: true

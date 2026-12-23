@@ -543,6 +543,8 @@ func TestLoadAcceptsValidBindingCommands(t *testing.T) {
 		{"plain", "ls", ""},
 		{"direct argv", "ls -1 -a", ""},
 		{"placeholder", "rm $0", ""},
+		{"exact field placeholder", "podman rm ${0}", ""},
+		{"exact field placeholder non-final", "echo ${0} tail", ""},
 		{"multiple placeholders", "cp $0 $1", ""},
 		{"repeated placeholder", "echo $0 $0", ""},
 		{"max index", "echo $2147483647", ""},
@@ -573,7 +575,7 @@ func TestLoadRejectsInvalidBindingCommands(t *testing.T) {
 		"", "   ",
 		"a | b", "a & b", "a ; b", "a < b", "a > b",
 		"rm `x`", "it's", `say "hi"`, `a \ b`,
-		"echo $", "echo $$", "echo $x", "echo $-1", "echo ${0}",
+		"echo $", "echo $$", "echo $x", "echo $-1",
 		"echo $0a", "echo a$0", "echo $0$1",
 		"echo $00", "echo $01", "echo $2147483648", "echo $99999999999999999999",
 		"cd", "cd foo", "cd $0 extra", "cd $0 $1",
@@ -671,5 +673,25 @@ func TestLoadPreservesCurrentConfig(t *testing.T) {
 	}
 	if profile.Name != "ls -l" {
 		t.Errorf("ProfileFor() profile = %q, want %q", profile.Name, "ls -l")
+	}
+}
+
+func TestLoadShowHeader(t *testing.T) {
+	path := writeConfig(t, "profiles:\n  - name: ls\n    registered_commands:\n      - ls\n    lines_to_skip: 1\n    show_header: true\n")
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if !cfg.Profiles[0].ShowHeader {
+		t.Error("ShowHeader = false, want true for show_header: true")
+	}
+
+	plain := writeConfig(t, "profiles:\n  - name: ls\n    registered_commands:\n      - ls\n    lines_to_skip: 1\n")
+	cfg, err = config.Load(plain)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.Profiles[0].ShowHeader {
+		t.Error("ShowHeader = true, want false when show_header is omitted")
 	}
 }

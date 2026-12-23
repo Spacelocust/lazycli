@@ -7,12 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/bubbles/list"
-
 	"github.com/Spacelocust/lazycli/internal/command"
 	"github.com/Spacelocust/lazycli/internal/config"
 	"github.com/Spacelocust/lazycli/internal/ui"
-	"github.com/Spacelocust/lazycli/internal/ui/components"
 	"github.com/Spacelocust/lazycli/internal/ui/models"
 	"github.com/Spacelocust/lazycli/internal/workspace"
 )
@@ -33,7 +30,7 @@ func TestListRunsActionThroughRealRunner(t *testing.T) {
 	}
 
 	model := models.NewList(models.Deps{Cmd: registered, Profile: profile, Runner: command.OSRunner{}, Handoff: &fakeHandoff{}, Workspace: workspace.New(t.TempDir())})
-	model.Update(ui.UpdateMsg[[]list.Item]{Value: []list.Item{components.Row("hello")}})
+	model.Update(ui.UpdateMsg[[]string]{Value: []string{"hello"}})
 
 	updated, runCmd := model.Update(keyRunes('d'))
 	if runCmd == nil {

@@ -7,13 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/Spacelocust/lazycli/internal/command"
 	"github.com/Spacelocust/lazycli/internal/config"
 	"github.com/Spacelocust/lazycli/internal/ui"
-	"github.com/Spacelocust/lazycli/internal/ui/components"
 	"github.com/Spacelocust/lazycli/internal/ui/models"
 	"github.com/Spacelocust/lazycli/internal/workspace"
 )
@@ -277,7 +275,7 @@ func TestListMoveUsesWorkspaceDirectoryForRealRefreshAndLaterActions(t *testing.
 	}}
 	ws := workspace.New(root)
 	model := models.NewList(models.Deps{Cmd: registered, Profile: profile, Runner: command.OSRunner{}, Handoff: &fakeHandoff{}, Workspace: ws})
-	model.Update(ui.UpdateMsg[[]list.Item]{Value: []list.Item{components.Row("sub")}})
+	model.Update(ui.UpdateMsg[[]string]{Value: []string{"sub"}})
 
 	updated, moveCmd := pressKey(model, keyRunes('u'))
 	model = updated

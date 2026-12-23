@@ -107,3 +107,99 @@ func TestListShortHelpReflectsProfilePrecedence(t *testing.T) {
 		t.Error("Update(?) = nil command, want the Profile action to run ahead of the help default")
 	}
 }
+
+// TestListBusyShortHelpHidesUnavailableEntries proves the short help hides
+// unavailable Profile, refresh, and help entries during the busy phases and
+// retains only phase-appropriate instructions, then restores the idle entries
+// when the work completes.
+func TestListBusyShortHelpHidesUnavailableEntries(t *testing.T) {
+	idleEntries := []string{"r refresh", "? help", "q/esc quit", "d delete", "u move", "o open $0"}
+	assertHidden := func(t *testing.T, view string) {
+		t.Helper()
+		for _, unwanted := range idleEntries {
+			if strings.Contains(view, unwanted) {
+				t.Errorf("busy View() still advertises unavailable entry %q:\n%s", unwanted, view)
+			}
+		}
+	}
+
+	t.Run("refreshing", func(t *testing.T) {
+		runner := &recordingRunner{}
+		model := newActionList(t, runner, overlayProfile(), "file1")
+		model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+		model, cmd := pressKey(model, keyRunes('r'))
+		if cmd == nil {
+			t.Fatal("Update(r) command = nil, want the refresh")
+		}
+		view := model.View()
+		for _, want := range []string{"refreshing", "q quit", "ctrl+c quit"} {
+			if !strings.Contains(view, want) {
+				t.Errorf("refreshing View() missing phase instruction %q:\n%s", want, view)
+			}
+		}
+		assertHidden(t, view)
+
+		// Completing the refresh restores the idle short help.
+		model.Update(cmd())
+		view = model.View()
+		for _, want := range idleEntries {
+			if !strings.Contains(view, want) {
+				t.Errorf("idle View() after the refresh missing entry %q:\n%s", want, view)
+			}
+		}
+	})
+
+	t.Run("running", func(t *testing.T) {
+		runner := &recordingRunner{}
+		model := newActionList(t, runner, overlayProfile(), "file1")
+		model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+		model, cmd := pressKey(model, keyRunes('o'))
+		if cmd == nil {
+			t.Fatal("Update(o) command = nil, want the action")
+		}
+		view := model.View()
+		for _, want := range []string{"running", "q quit", "ctrl+c quit"} {
+			if !strings.Contains(view, want) {
+				t.Errorf("running View() missing phase instruction %q:\n%s", want, view)
+			}
+		}
+		assertHidden(t, view)
+	})
+
+	t.Run("handoff", func(t *testing.T) {
+		runner := &recordingRunner{}
+		handoff := &fakeHandoff{}
+		model, _ := newHandoffList(t, runner, handoff, t.TempDir(), interactiveProfile(), "file1")
+		model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+		model, cmd := pressKey(model, keyRunes('o'))
+		if cmd == nil {
+			t.Fatal("Update(o) command = nil, want the handoff")
+		}
+		view := model.View()
+		if !strings.Contains(view, "interactive action") {
+			t.Errorf("handoff View() missing the phase instruction:\n%s", view)
+		}
+		// The interactive child owns terminal input during handoff, so the
+		// List must not advertise its own quit keys.
+		for _, unwanted := range []string{"q quit", "ctrl+c quit", "? help", "r refresh", "edit $0", "cp $0 /tmp"} {
+			if strings.Contains(view, unwanted) {
+				t.Errorf("handoff View() advertises %q, want only the phase instruction:\n%s", unwanted, view)
+			}
+		}
+	})
+
+	t.Run("confirming", func(t *testing.T) {
+		runner := &recordingRunner{}
+		model := newActionList(t, runner, overlayProfile(), "file1")
+		model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+		model, cmd := pressKey(model, keyRunes('d'))
+		if cmd != nil {
+			t.Fatalf("Update(d) command = %v, want the pending confirmation", cmd)
+		}
+		view := model.View()
+		if !strings.Contains(view, "y/enter confirm") {
+			t.Errorf("confirming View() missing the confirmation instructions:\n%s", view)
+		}
+		assertHidden(t, view)
+	})
+}

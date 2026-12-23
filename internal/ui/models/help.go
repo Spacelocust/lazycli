@@ -16,10 +16,22 @@ var shortHelpHeight = lipgloss.Height(ui.HelpStyle.Render("x"))
 // shortHelpPadding is the horizontal style padding around the short help text.
 var shortHelpPadding = ui.HelpStyle.GetPaddingLeft() + ui.HelpStyle.GetPaddingRight()
 
-// shortHelpLine renders the idle short help — Profile plus core entries in
-// merged order — on one line.
+// shortHelpLine renders the short help for the current phase. Idle shows the
+// Profile plus core entries in merged order on one line. The busy phases hide
+// the unavailable Profile, refresh, and help entries and retain only
+// phase-appropriate instructions; during handoff the interactive child owns
+// terminal input, so no List quit keys are advertised.
 func (l *List) shortHelpLine() string {
-	return joinHelp(l.actions.ShortHelp(), l.helpWidth)
+	switch l.phase {
+	case phaseRefreshing:
+		return "refreshing… • q quit • ctrl+c quit"
+	case phaseRunning:
+		return "running… • q quit • ctrl+c quit"
+	case phaseHandoff:
+		return "interactive action running…"
+	default:
+		return joinHelp(l.actions.ShortHelp(), l.helpWidth)
+	}
 }
 
 // joinHelp renders one help line of "key label" entries separated by " • ".

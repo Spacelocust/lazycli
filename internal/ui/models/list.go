@@ -56,23 +56,25 @@ type Deps struct {
 }
 
 type List struct {
-	list        list.Model
-	keys        *keys.ListKeyMap
-	actions     keys.Model
-	helpWidth   int
-	cmd         command.Cmd
-	runner      command.Runner
-	handoff     ui.Handoff
-	workspace   *workspace.Workspace
-	linesToSkip int
-	phase       phase
-	pending     *pendingAction
-	err         error
-	actionErr   bool
-	width       int
-	height      int
-	ctx         context.Context
-	cancel      context.CancelFunc
+	list          list.Model
+	keys          *keys.ListKeyMap
+	actions       keys.Model
+	helpWidth     int
+	cmd           command.Cmd
+	runner        command.Runner
+	handoff       ui.Handoff
+	workspace     *workspace.Workspace
+	linesToSkip   int
+	phase         phase
+	pending       *pendingAction
+	overlay       bool
+	overlayScroll int
+	err           error
+	actionErr     bool
+	width         int
+	height        int
+	ctx           context.Context
+	cancel        context.CancelFunc
 }
 
 const (
@@ -167,11 +169,18 @@ func (l *List) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		l.actionErr = false
 		return l, l.list.SetItems(msg.Value)
 	case tea.WindowSizeMsg:
-		l.list.SetWidth(msg.Width)
-		l.list.SetHeight(max(msg.Height-shortHelpHeight, 1))
 		l.helpWidth = max(msg.Width-shortHelpPadding, 0)
 		l.width = msg.Width
 		l.height = msg.Height
+		if l.overlay {
+			// The overlay rewraps at render time from the current width;
+			// clamp its scroll without touching the underlying List, which
+			// is resized on dismissal.
+			l.clampOverlayScroll()
+			return l, nil
+		}
+		l.list.SetWidth(msg.Width)
+		l.list.SetHeight(max(msg.Height-shortHelpHeight, 1))
 		return l, nil
 	case tea.KeyMsg:
 		return l.updateKey(msg)
@@ -183,8 +192,9 @@ func (l *List) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // updateKey dispatches key input in the settled order: handoff input
-// ownership, then ctrl+c, then the confirmation matrix, then busy-phase
-// serialization, then Profile keys, then core defaults, then Bubbles defaults.
+// ownership, then ctrl+c, then the confirmation matrix, then the open Help
+// overlay, then busy-phase serialization, then Profile keys, then core
+// defaults, then Bubbles defaults.
 func (l *List) updateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if l.phase == phaseHandoff {
 		// During handoff the interactive child owns terminal input and its
@@ -214,6 +224,9 @@ func (l *List) updateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return l, nil
 		}
 	}
+	if l.overlay {
+		return l.updateOverlayKey(msg)
+	}
 	if l.phase == phaseIdle {
 		if entry, ok := l.actions.ActionFor(msg); ok {
 			return l.startAction(entry)
@@ -222,9 +235,16 @@ func (l *List) updateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			l.phase = phaseRefreshing
 			return l, l.refreshCmd()
 		}
+		if key.Matches(msg, l.keys.Help) {
+			// Profile keys had first claim on ?: reaching the core help
+			// default means no Profile binding claims it, so the Help
+			// overlay opens from idle.
+			l.openOverlay()
+			return l, nil
+		}
 	} else {
 		// Busy phases: q cancels the background child and quits, and duplicate
-		// action and refresh input is rejected.
+		// action, refresh, and help input is rejected.
 		if msg.String() == "q" {
 			l.cancel()
 			return l, tea.Quit
@@ -233,6 +253,10 @@ func (l *List) updateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return l, nil
 		}
 		if key.Matches(msg, l.keys.Refresh) {
+			return l, nil
+		}
+		if key.Matches(msg, l.keys.Help) {
+			// ? is ignored during refresh and running.
 			return l, nil
 		}
 	}
@@ -364,6 +388,9 @@ func (l *List) runCmd(cmd command.Cmd) tea.Cmd {
 func (l *List) View() string {
 	if l.phase == phaseConfirming && l.pending != nil {
 		return l.confirmView()
+	}
+	if l.overlay {
+		return l.overlayView()
 	}
 	if l.err != nil {
 		if l.actionErr {

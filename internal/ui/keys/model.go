@@ -33,10 +33,41 @@ type Entry struct {
 	Kind        Kind
 }
 
+// HelpRow is one Help overlay full-help row's column cells: key,
+// help-or-command, command, and confirmation.
+type HelpRow struct {
+	Key           string
+	HelpOrCommand string
+	Command       string
+	Confirm       string
+}
+
+// HelpRow returns the entry's full-help column cells. Non-action entries
+// carry an em dash in the command and confirmation cells instead of fake
+// action metadata; Profile entries carry their Key binding's command and a
+// yes/no confirmation.
+func (e Entry) HelpRow() HelpRow {
+	row := HelpRow{
+		Key:           e.Binding.Help().Key,
+		HelpOrCommand: e.Label,
+		Command:       "—",
+		Confirm:       "—",
+	}
+	if e.Kind == KindProfile {
+		row.Command = e.Command
+		row.Confirm = "no"
+		if e.Confirm {
+			row.Confirm = "yes"
+		}
+	}
+	return row
+}
+
 // Model matches Profile Key bindings for action dispatch and supplies the
 // merged help entries. Profile action matching precedes core defaults and
 // Bubbles defaults.
 type Model struct {
+	profile config.Profile
 	actions []Entry
 	merged  []Entry
 }
@@ -48,7 +79,7 @@ type Model struct {
 // Profile entries that claim no default key append in config order.
 func NewModel(profile config.Profile, defaults []Entry) Model {
 	merged := coalesceDefaults(defaults)
-	m := Model{}
+	m := Model{profile: profile}
 	var fresh []Entry
 	for _, binding := range profile.KeyBindings {
 		entry := newProfileEntry(binding)
@@ -96,6 +127,26 @@ func (m Model) ShortHelp() []key.Binding {
 // their default slots and new entries in config order.
 func (m Model) FullHelp() []Entry {
 	return append([]Entry(nil), m.merged...)
+}
+
+// EnabledFullHelp re-merges the Profile into liveDefaults — the core and
+// Bubbles default entries carrying the underlying List's current enabled
+// state — and returns the merged entries enabled there, in merged order.
+// Entries disabled in the underlying idle List (filter bindings while
+// filtering is disabled, pagination bindings without multiple pages) are
+// omitted. Modal suspension hides nothing: only the underlying List's
+// enabled state filters entries, so suspended-but-enabled Profile, refresh,
+// and help entries remain documented while the Help overlay is open.
+func (m Model) EnabledFullHelp(liveDefaults []Entry) []Entry {
+	merged := NewModel(m.profile, liveDefaults).FullHelp()
+	entries := make([]Entry, 0, len(merged))
+	for _, e := range merged {
+		if !e.Binding.Enabled() {
+			continue
+		}
+		entries = append(entries, e)
+	}
+	return entries
 }
 
 // coalesceDefaults claims each default key for the first group that has it,

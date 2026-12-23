@@ -1,0 +1,110 @@
+# Release pipeline: release-please -> GoReleaser, chained in ONE workflow run.
+#
+# Flow: merging conventional commits to main makes release-please open/update
+# the release PR; merging that PR makes release-please tag the merge commit
+# vX.Y.Z and create the GitHub Release; the SAME workflow run then runs
+# GoReleaser, which attaches the six static binaries plus checksums.txt to
+# that existing release.
+#
+# Why chaining in one workflow (no PAT anywhere): resources created with the
+# default GITHUB_TOKEN — including release-please's tag and release PR — do
+# NOT trigger other workflows (GitHub docs "Triggering a workflow from a
+# workflow"; googleapis/release-please-action README). A separate
+# tag-triggered GoReleaser workflow would therefore never run. Chaining via
+# the action's outputs inside this run needs only the default GITHUB_TOKEN.
+#
+# Repo-setting constraints (owned by the integration ticket, not by this
+# file):
+# - GitHub immutable releases must stay DISABLED (repo Settings -> Releases ->
+#   "Enable release immutability"). Immutability locks a published release's
+#   assets and tag, which would block GoReleaser's asset upload to the
+#   release-please-created release.
+# - The repository flips from private to public at v0.1.0 (manual user action)
+#   so anonymous installer downloads work from the first release.
+
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+# release-please requires all three (its README "Workflow Permissions");
+# GoReleaser's asset upload needs contents: write. No other permissions.
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+# Own concurrency group (the CI workflow's group does not cover this
+# workflow), so overlapping pushes to main cannot race two release-please
+# runs. Unlike CI, superseded runs are NOT cancelled: a release run must never
+# be interrupted mid-publish — the next run simply queues behind it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    steps:
+      # Step 1: release-please. It is API-driven and needs no checkout. On an
+      # ordinary push it opens/updates the release PR (outputs stay unset);
+      # on the push that merged the release PR it tags the merge commit
+      # vX.Y.Z, creates the GitHub Release, and sets its outputs.
+      # Config: release type Go, root module (path ".") -> tags vX.Y.Z,
+      # first release v0.1.0 via initial-version in release-please-config.json
+      # with an EMPTY .release-please-manifest.json (a manifest entry would
+      # mark 0.1.0 as already released and propose the NEXT version instead).
+      # No bootstrap-sha: the v0.1.0 changelog covers full history.
+      # Pin @v5 deliberately: the action's README examples still show @v4,
+      # but v5 is the current major (v5.0.4 at implementation time).
+      - name: release-please
+        id: release-please
+        uses: googleapis/release-please-action@v5
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+      # Steps 2-4 run only when this run created a release.
+      # releases_created is always set to a boolean by the action; the root
+      # component outputs (release_created, tag_name, sha, ...) are only set
+      # when a release happened. Bracket syntax is used for the hyphenated
+      # step id to keep the expression unambiguous.
+
+      # Checkout runs AFTER release-please on purpose: the vX.Y.Z tag is
+      # created during this very run, so only a later checkout can fetch it.
+      # fetch-depth: 0 fetches all history for all branches and tags
+      # (actions/checkout README); the default ref is the triggering commit
+      # (github.sha), which is exactly the commit release-please tagged — the
+      # release-PR merge commit — so the tag sits on HEAD and GoReleaser
+      # derives the version from it and stamps the binaries from that commit.
+      - name: Checkout
+        if: steps['release-please'].outputs.releases_created == 'true'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        if: steps['release-please'].outputs.releases_created == 'true'
+        uses: actions/setup-go@v7
+        with:
+          # Same toolchain source as CI: the go directive in go.mod.
+          go-version-file: go.mod
+
+      # GoReleaser builds from the tagged commit checked out above and uploads
+      # to the EXISTING release: release.mode defaults to keep-existing, so
+      # the release-please-owned notes are kept (its own changelog is disabled
+      # in .goreleaser.yaml). GITHUB_TOKEN with contents: write suffices.
+      # Pin @v7 (current major, v7.3.0 at implementation time). The GoReleaser
+      # version is pinned exactly: v2.20.7, re-verified 2026-12-23 as the latest
+      # v2 release — re-verify at each release and bump deliberately, matching
+      # ci.yml's exact linter pin.
+      - name: GoReleaser
+        if: steps['release-please'].outputs.releases_created == 'true'
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: "v2.20.7"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

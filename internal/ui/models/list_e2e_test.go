@@ -80,7 +80,9 @@ func TestListHelperProcess(t *testing.T) {
 			}
 			os.Exit(0)
 		case "lines":
-			fmt.Fprintln(os.Stdout, "fresh-row")
+			if _, err := fmt.Fprintln(os.Stdout, "fresh-row"); err != nil {
+				os.Exit(2)
+			}
 			os.Exit(0)
 		}
 		return

@@ -1,13 +1,66 @@
 # Lazycli
 
+![CI](https://github.com/Spacelocust/lazycli/actions/workflows/ci.yml/badge.svg)
+![Latest release](https://img.shields.io/github/v/release/Spacelocust/lazycli)
+
 A terminal UI that runs a command you register in `config.yml`, shows its output as
 rows, and lets you act on the selected row with config-driven key bindings — delete,
 open in an editor, change directory, and more. No shell is involved: actions run as
 direct argument arrays.
 
+## Install
+
+Linux and macOS (amd64/arm64):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Spacelocust/lazycli/main/scripts/install.sh | sh
+```
+
+The installer detects your OS/architecture, resolves the latest release, downloads the
+matching archive, verifies its sha256 checksum against the release's `checksums.txt`,
+and installs the binary into `~/.local/bin` — no sudo. It then writes a starter
+`config.yml` into the current directory, but only when none exists; an existing
+`config.yml` is never touched. It warns if the install directory is not on your `PATH`.
+
+Pin a specific version by passing the release tag. Locally:
+
+```bash
+./scripts/install.sh v0.2.0
+```
+
+Or through the one-liner:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Spacelocust/lazycli/main/scripts/install.sh | sh -s -- v0.2.0
+```
+
+Use `-b <dir>` to install into a different directory, e.g.
+`./scripts/install.sh -b "$HOME/bin"`.
+
+### Windows
+
+The install script is POSIX-only. On Windows, download the Windows zip
+(`lazycli_<version>_windows_<arch>.zip`) from the
+[releases page](https://github.com/Spacelocust/lazycli/releases), extract `lazycli.exe`,
+and put it somewhere on your `PATH`. Then create a `config.yml` in the directory you
+want to run from — the same starter config the installer writes:
+
+```yaml
+profiles:
+  - name: ls
+    registered_commands: [ls]
+    key_bindings:
+      - key: d
+        command: rm -rf $0
+        confirm: true
+```
+
+Run `lazycli.exe ls` from that directory.
+
 ## Requirements
 
 - Go 1.25 or newer (to build)
+- [just](https://github.com/casey/just) (for the development recipes)
 - A terminal for the TUI
 
 ## Build and run
@@ -22,6 +75,9 @@ go build -o lazycli ./cmd/lazycli
 - The arguments are the command invocation. It selects the profile whose
   `registered_commands` match it exactly (whitespace-normalized). For example
   `./lazycli ls -al` selects the profile that registers `ls -al`.
+- `./lazycli --version` (first argument position only) prints the version, commit,
+  and build date, then exits: `dev` with empty commit and date for unstamped local
+  builds; release binaries are stamped from the release tag.
 - No arguments: exits with `no command provided`.
 - Unknown invocation: exits with `command not registered: <command>`.
 - Invalid `config.yml`: exits before the TUI with an error naming the profile,
@@ -189,8 +245,20 @@ before anything runs. `y`/`enter` executes exactly that frozen operation,
 ## Development
 
 ```bash
-go build ./... && go vet ./... && go test ./...
+just lint    # golangci-lint run — default linters + gofmt (config: .golangci.yml)
+just test    # go test -race ./... — needs a C compiler for the race detector
+just build   # go build ./...
 ```
+
+CI pins golangci-lint v2.16.0 exactly (the golangci-lint-action `version` input,
+install-only, then `just lint`). Locally, `just lint` runs whatever `golangci-lint`
+is on your `PATH`, so install v2.16.0 to match CI.
+
+Commits must follow [conventional commits](https://www.conventionalcommits.org/):
+`fix:` = patch, `feat:` = minor, a breaking-change marker = major. release-please
+computes version bumps from these messages, and CI enforces the format with
+commitlint on pull requests. A squash-merged PR title becomes the commit message
+release-please reads, so PR titles must be conventional too.
 
 Package map: `internal/config` (strict YAML + validation), `internal/action`
 (command grammar + row preparation), `internal/command` (immutable `Cmd` + Runner),

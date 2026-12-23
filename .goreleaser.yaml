@@ -1,0 +1,64 @@
+# GoReleaser configuration (config version 2).
+#
+# Release ownership is split with release-please (see
+# .github/workflows/release.yml): release-please owns the version, the tag,
+# CHANGELOG.md, and the GitHub Release notes; GoReleaser only builds the
+# binaries and attaches them to the release that release-please already
+# created in the same workflow run.
+version: 2
+
+# Explicit project name: archive and checksum file names derive from it, so
+# asset names stay lazycli_* regardless of the git remote's name.
+project_name: lazycli
+
+builds:
+  - # The CLI entry package.
+    main: ./cmd/lazycli
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    # ldflags intentionally unset: GoReleaser's default
+    #   -s -w -X main.version={{.Version}} -X main.commit={{.Commit}} \
+    #     -X main.date={{.Date}} -X main.builtBy=goreleaser
+    # stamps the version/commit/date string vars declared in cmd/lazycli from
+    # the release tag (ticket 08). main.builtBy is not declared there; the
+    # linker silently tolerates -X on an undeclared variable (verified in
+    # ticket 08), so the default flag set is kept as-is.
+    # Binary name defaults to the project name (lazycli, lazycli.exe on
+    # Windows), so it is not set either.
+
+archives:
+  - formats:
+      - tar.gz
+    format_overrides:
+      # Windows users extract zip files natively.
+      - goos: windows
+        formats:
+          - zip
+    # Name template intentionally unset: the default
+    #   {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    # (with the format extension appended) yields the installer-facing names
+    #   lazycli_<version>_<os>_<arch>.tar.gz   (linux/darwin)
+    #   lazycli_<version>_<os>_<arch>.zip      (windows)
+
+checksum:
+  # The install script fetches this exact name.
+  name_template: checksums.txt
+  algorithm: sha256
+
+# release-please is the sole owner of CHANGELOG.md and of the release notes:
+# GoReleaser must not generate its own changelog. The release it uploads to
+# already exists (created by release-please earlier in the same workflow run)
+# and release.mode defaults to keep-existing, so the existing notes are
+# preserved untouched.
+changelog:
+  disable: true
+
+# No snapshot/nightly configuration: tagged releases only. (Local validation
+# uses the --snapshot CLI flag, which needs no config section.)

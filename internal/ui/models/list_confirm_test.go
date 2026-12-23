@@ -282,8 +282,7 @@ func TestListConfirmFreezesRowAndPlan(t *testing.T) {
 	}
 
 	// Approving executes the frozen Plan prepared from file1, not file2.
-	updated, runCmd := pressKey(model, keyRunes('y'))
-	model = updated
+	_, runCmd := pressKey(model, keyRunes('y'))
 	if runCmd == nil {
 		t.Fatal("Update(y) command = nil, want the frozen Plan to execute")
 	}

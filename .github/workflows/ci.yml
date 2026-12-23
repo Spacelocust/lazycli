@@ -1,0 +1,84 @@
+# CI: lint, race-enabled tests, build, and conventional-commit linting.
+#
+# Local parity: the verify job invokes the justfile recipes, which run the
+# exact same commands locally (`just lint`, `just test`, `just build`), so
+# local and CI behavior cannot drift.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+    # Tag pushes never match a branch filter; tags-ignore makes the exclusion
+    # explicit. Tags are owned by the release workflow (release.yml).
+    tags-ignore: ['**']
+  pull_request:
+    branches: [main]
+
+# Read-only token. The commitlint job additionally grants pull-requests: read
+# (see that job); no write permissions anywhere in this workflow.
+permissions:
+  contents: read
+
+# Cancel superseded runs on the same ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Conventional-commit linting of pull-request commits with the
+  # config-conventional ruleset. release-please reads these messages to
+  # compute version bumps, and a squash-merged PR title becomes the commit
+  # message, so PR titles must be conventional as well.
+  commitlint:
+    name: Commit messages
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      # wagoid/commitlint-github-action lists PR commits through the GitHub
+      # API (octokit.rest.pulls.listCommits), which requires this scope — the
+      # action's own README grants the same. Read-only, and the job needs
+      # nothing else: no checkout, because the config-conventional ruleset is
+      # the action's built-in fallback when no commitlint config file exists.
+      pull-requests: read
+    steps:
+      - name: Lint PR commit messages
+        uses: wagoid/commitlint-github-action@v6
+
+  verify:
+    name: Lint, test, build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          # Toolchain from go.mod's `go` directive (Go 1.25.2). The cache
+          # input defaults to true: module and build-output caching keyed on
+          # the go.sum hash.
+          go-version-file: go.mod
+
+      - name: Install golangci-lint v2.16.0
+        # install-only puts the pinned binary on PATH for later steps without
+        # running lint itself, so `just lint` below executes that exact
+        # binary. CI and local `just lint` thus share one pinned linter
+        # version (v2.16.0, also recorded in .golangci.yml); the single
+        # version source for CI is the `version` input here.
+        uses: golangci/golangci-lint-action@v10.0.0
+        with:
+          version: v2.16.0
+          install-only: true
+
+      - name: Install just
+        uses: taiki-e/install-action@just
+
+      - name: Lint
+        run: just lint
+
+      - name: Test (race detector)
+        run: just test
+
+      - name: Build
+        run: just build

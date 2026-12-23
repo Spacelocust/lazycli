@@ -305,12 +305,16 @@ func TestHandoffHelperProcess(t *testing.T) {
 			_ = os.WriteFile(wdFile, []byte(wd), 0o600)
 		}
 
-		fmt.Fprintln(os.Stdout, "child-ready")
+		if _, err := fmt.Fprintln(os.Stdout, "child-ready"); err != nil {
+			os.Exit(2)
+		}
 		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 		if err != nil && line == "" {
 			os.Exit(2)
 		}
-		fmt.Fprintf(os.Stdout, "child-saw:%s\n", strings.TrimRight(line, "\r\n"))
+		if _, err := fmt.Fprintf(os.Stdout, "child-saw:%s\n", strings.TrimRight(line, "\r\n")); err != nil {
+			os.Exit(2)
+		}
 		os.Exit(exitCode)
 	}
 }

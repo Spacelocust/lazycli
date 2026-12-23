@@ -111,8 +111,7 @@ func TestListInteractiveActionHandsOffThroughHandoffAdapter(t *testing.T) {
 	model, ws := newHandoffList(t, runner, handoff, root, interactiveProfile(), "my  file.txt")
 	capturesBefore := len(runner.capturedCommands())
 
-	updated, handoffCmd := pressKey(model, keyRunes('o'))
-	model = updated
+	_, handoffCmd := pressKey(model, keyRunes('o'))
 	if handoffCmd == nil {
 		t.Fatal("Update(o) command = nil, want the Handoff adapter's Bubble Tea command")
 	}
@@ -427,8 +426,7 @@ func TestListCloseNeverCancelsInteractiveChild(t *testing.T) {
 	if !ok {
 		t.Fatalf("handoff completion = %#v, want ui.HandoffDoneMsg", done)
 	}
-	updated, refreshCmd := updateMsg(model, done)
-	model = updated
+	_, refreshCmd := updateMsg(model, done)
 	if refreshCmd == nil {
 		t.Fatal("Update(HandoffDoneMsg) command = nil, want the success refresh after Close left the child running")
 	}

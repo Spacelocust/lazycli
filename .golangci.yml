@@ -1,0 +1,22 @@
+# Pinned linter version: golangci-lint v2.16.0 (re-verified 2026-12-23 as the
+# latest v2 release). CI must pin the identical version (golangci-lint-action
+# `version` input) so local `just lint` and CI cannot drift.
+version: "2"
+
+linters:
+  # The default ("standard") set — errcheck, govet, ineffassign, staticcheck,
+  # unused — listed explicitly so the enabled set is visible in one place.
+  # No separate vet step is needed.
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+
+formatters:
+  # gofmt is a formatter in golangci-lint v2; `golangci-lint run` reports
+  # unformatted files, so no separate format step is needed.
+  enable:
+    - gofmt

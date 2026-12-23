@@ -297,8 +297,7 @@ func TestListMoveUsesWorkspaceDirectoryForRealRefreshAndLaterActions(t *testing.
 
 	// A later action runs in the new Workspace directory too: the helper
 	// reports its working directory on stderr and fails.
-	updated, actionCmd := pressKey(model, keyRunes('d'))
-	model = updated
+	_, actionCmd := pressKey(model, keyRunes('d'))
 	if actionCmd == nil {
 		t.Fatal("Update(d) command = nil, want action command")
 	}
@@ -330,7 +329,9 @@ func TestMoveHelperProcess(t *testing.T) {
 		wd, _ := os.Getwd()
 		switch os.Args[i+1] {
 		case "pwd":
-			fmt.Fprintln(os.Stdout, wd)
+			if _, err := fmt.Fprintln(os.Stdout, wd); err != nil {
+				os.Exit(2)
+			}
 			os.Exit(0)
 		case "pwd-fail":
 			fmt.Fprintln(os.Stderr, wd)

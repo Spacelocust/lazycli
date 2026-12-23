@@ -75,6 +75,9 @@ go build -o lazycli ./cmd/lazycli
 - The arguments are the command invocation. It selects the profile whose
   `registered_commands` match it exactly (whitespace-normalized). For example
   `./lazycli ls -al` selects the profile that registers `ls -al`.
+- `./lazycli --version` (first argument position only) prints the version, commit,
+  and build date, then exits: `dev` with empty commit and date for unstamped local
+  builds; release binaries are stamped from the release tag.
 - No arguments: exits with `no command provided`.
 - Unknown invocation: exits with `command not registered: <command>`.
 - Invalid `config.yml`: exits before the TUI with an error naming the profile,
@@ -247,8 +250,15 @@ just test    # go test -race ./... — needs a C compiler for the race detector
 just build   # go build ./...
 ```
 
-`just lint` uses the pinned golangci-lint version recorded in `.golangci.yml`;
-CI runs the same three recipes, so local and CI checks cannot drift.
+CI pins golangci-lint v2.16.0 exactly (the golangci-lint-action `version` input,
+install-only, then `just lint`). Locally, `just lint` runs whatever `golangci-lint`
+is on your `PATH`, so install v2.16.0 to match CI.
+
+Commits must follow [conventional commits](https://www.conventionalcommits.org/):
+`fix:` = patch, `feat:` = minor, a breaking-change marker = major. release-please
+computes version bumps from these messages, and CI enforces the format with
+commitlint on pull requests. A squash-merged PR title becomes the commit message
+release-please reads, so PR titles must be conventional too.
 
 Package map: `internal/config` (strict YAML + validation), `internal/action`
 (command grammar + row preparation), `internal/command` (immutable `Cmd` + Runner),

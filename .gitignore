@@ -1,2 +1,5 @@
 # GoReleaser build output (local snapshot validation, goreleaser release).
 dist/
+
+# Root binary from `go build -o lazycli ./cmd/lazycli` (README "Build and run").
+/lazycli

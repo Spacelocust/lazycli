@@ -36,6 +36,23 @@ func captureStdout(t *testing.T, fn func() error) (string, error) {
 	return printed.String(), runErr
 }
 
+// expectRunError runs run(args) with stdout captured and asserts the run
+// fails with exactly wantErr and prints nothing to standard output.
+func expectRunError(t *testing.T, args []string, wantErr string) {
+	t.Helper()
+
+	output, err := captureStdout(t, func() error { return run(args) })
+	if err == nil {
+		t.Fatalf("run(%q) error = nil, want %q", args, wantErr)
+	}
+	if got := err.Error(); got != wantErr {
+		t.Errorf("run(%q) error = %q, want %q", args, got, wantErr)
+	}
+	if output != "" {
+		t.Errorf("run(%q) printed %q, want no output", args, output)
+	}
+}
+
 // useConfigDir writes a minimal config.yml whose only Profile registers the
 // "ls" Registered command, then switches the test's working directory to it.
 func useConfigDir(t *testing.T) {
@@ -71,31 +88,13 @@ func TestRunVersionPrintsBuildInformation(t *testing.T) {
 func TestRunNoArgumentsStillFails(t *testing.T) {
 	t.Chdir(t.TempDir())
 
-	output, err := captureStdout(t, func() error { return run(nil) })
-	if err == nil {
-		t.Fatal("run(nil) error = nil, want missing command error")
-	}
-	if got, want := err.Error(), "no command provided"; got != want {
-		t.Errorf("run(nil) error = %q, want %q", got, want)
-	}
-	if output != "" {
-		t.Errorf("run(nil) printed %q, want no output", output)
-	}
+	expectRunError(t, nil, "no command provided")
 }
 
 func TestRunUnknownInvocationStillFails(t *testing.T) {
 	useConfigDir(t)
 
-	output, err := captureStdout(t, func() error { return run([]string{"frobnicate"}) })
-	if err == nil {
-		t.Fatal("run(frobnicate) error = nil, want unregistered command error")
-	}
-	if got, want := err.Error(), "command not registered: frobnicate"; got != want {
-		t.Errorf("run(frobnicate) error = %q, want %q", got, want)
-	}
-	if output != "" {
-		t.Errorf("run(frobnicate) printed %q, want no output", output)
-	}
+	expectRunError(t, []string{"frobnicate"}, "command not registered: frobnicate")
 }
 
 func TestRunVersionFlagOutsideFirstPositionIsNotHandled(t *testing.T) {
@@ -103,14 +102,5 @@ func TestRunVersionFlagOutsideFirstPositionIsNotHandled(t *testing.T) {
 
 	// "ls --version" is an ordinary invocation whose Registered command
 	// selects no Profile; only a leading --version prints build information.
-	output, err := captureStdout(t, func() error { return run([]string{"ls", "--version"}) })
-	if err == nil {
-		t.Fatal("run(ls --version) error = nil, want unregistered command error")
-	}
-	if got, want := err.Error(), "command not registered: ls --version"; got != want {
-		t.Errorf("run(ls --version) error = %q, want %q", got, want)
-	}
-	if output != "" {
-		t.Errorf("run(ls --version) printed %q, want no output", output)
-	}
+	expectRunError(t, []string{"ls", "--version"}, "command not registered: ls --version")
 }

@@ -29,10 +29,37 @@ func NewListKeyMap() ListKeyMap {
 	}
 }
 
-// CoreEntries returns the core default help entries in merged order.
+// CoreEntries returns the core default help entries in merged order with
+// short-help labels (r refresh, ? help, q/esc quit).
 func (k ListKeyMap) CoreEntries() []Entry {
+	return k.coreEntries(k.Help.Help().Desc)
+}
+
+// fullHelpToggleDesc is the core help entry's label in the Help overlay's
+// full help, where it reads "toggle help" instead of the short-help "help".
+const fullHelpToggleDesc = "toggle help"
+
+// CoreFullHelpEntries returns the core default entries with their Help
+// overlay full-help labels (r refresh, ? toggle help, q/esc quit). Keys and
+// merge slots are identical to CoreEntries; only the help entry's label
+// differs.
+func (k ListKeyMap) CoreFullHelpEntries() []Entry {
+	return k.coreEntries(fullHelpToggleDesc)
+}
+
+// coreEntries builds the core default entries, relabeling the help entry
+// when helpDesc differs from its short-help description.
+func (k ListKeyMap) coreEntries(helpDesc string) []Entry {
+	help := k.Help
+	if helpDesc != help.Help().Desc {
+		help = key.NewBinding(
+			key.WithKeys(help.Keys()...),
+			key.WithHelp(help.Help().Key, helpDesc),
+		)
+		help.SetEnabled(k.Help.Enabled())
+	}
 	entries := make([]Entry, 0, 3)
-	for _, b := range []key.Binding{k.Refresh, k.Help, k.Quit} {
+	for _, b := range []key.Binding{k.Refresh, help, k.Quit} {
 		entries = append(entries, Entry{Binding: b, Label: b.Help().Desc, Kind: KindCore})
 	}
 	return entries

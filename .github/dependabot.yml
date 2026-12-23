@@ -1,0 +1,48 @@
+# Dependabot version updates for lazcli.
+#
+# Two ecosystems, both at the repository root, both on a MONTHLY schedule
+# (decision ticket 07: monthly chosen over weekly). `groups` batches each
+# ecosystem's version updates into a single PR per cycle — one github-actions
+# PR and one gomod PR. Every update PR is human-reviewed and human-merged:
+# there is deliberately NO auto-merge configuration anywhere. CI validates
+# each update PR through ci.yml's pull_request trigger.
+#
+# Field sources (verified against official docs at implementation time):
+# - version / updates / package-ecosystem / directory / schedule.interval /
+#   groups / patterns / applies-to:
+#   https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference
+# - ecosystem keywords "github-actions" and "gomod":
+#   https://docs.github.com/en/code-security/reference/supply-chain-security/supported-ecosystems-and-repositories
+
+version: 2
+updates:
+  # All pinned actions in .github/workflows/ci.yml and release.yml:
+  # actions/checkout, actions/setup-go, golangci/golangci-lint-action,
+  # goreleaser/goreleaser-action, googleapis/release-please-action,
+  # taiki-e/install-action, wagoid/commitlint-github-action.
+  # directory "/" makes Dependabot search /.github/workflows (options
+  # reference, "directories or directory").
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      github-actions:
+        # One PR for all action version updates in a cycle.
+        patterns:
+          - "*"
+        applies-to: "version-updates"
+
+  # Go modules in go.mod (module github.com/Spacelocust/lazycli): the
+  # charmbracelet/bubbletea stack, golang.org/x/sys, gopkg.in/yaml.v3, plus
+  # indirect requirements.
+  - package-ecosystem: "gomod"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      gomod:
+        # One PR for all Go module version updates in a cycle.
+        patterns:
+          - "*"
+        applies-to: "version-updates"

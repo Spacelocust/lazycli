@@ -1,5 +1,8 @@
 # Lazycli
 
+![CI](https://github.com/Spacelocust/lazycli/actions/workflows/ci.yml/badge.svg)
+![Latest release](https://img.shields.io/github/v/release/Spacelocust/lazycli)
+
 A terminal UI that runs a command you register in `config.yml`, shows its output as
 rows, and lets you act on the selected row with config-driven key bindings — delete,
 open in an editor, change directory, and more. No shell is involved: actions run as

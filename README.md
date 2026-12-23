@@ -8,6 +8,7 @@ direct argument arrays.
 ## Requirements
 
 - Go 1.25 or newer (to build)
+- [just](https://github.com/casey/just) (for the development recipes)
 - A terminal for the TUI
 
 ## Build and run
@@ -189,8 +190,13 @@ before anything runs. `y`/`enter` executes exactly that frozen operation,
 ## Development
 
 ```bash
-go build ./... && go vet ./... && go test ./...
+just lint    # golangci-lint run — default linters + gofmt (config: .golangci.yml)
+just test    # go test -race ./... — needs a C compiler for the race detector
+just build   # go build ./...
 ```
+
+`just lint` uses the pinned golangci-lint version recorded in `.golangci.yml`;
+CI runs the same three recipes, so local and CI checks cannot drift.
 
 Package map: `internal/config` (strict YAML + validation), `internal/action`
 (command grammar + row preparation), `internal/command` (immutable `Cmd` + Runner),

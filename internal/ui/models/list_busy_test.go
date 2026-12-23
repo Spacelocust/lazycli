@@ -16,6 +16,7 @@ import (
 	"github.com/Spacelocust/lazycli/internal/ui"
 	"github.com/Spacelocust/lazycli/internal/ui/components"
 	"github.com/Spacelocust/lazycli/internal/ui/models"
+	"github.com/Spacelocust/lazycli/internal/workspace"
 )
 
 func TestListActionFailureShowsDistinctErrorWithoutRefreshOrRepetition(t *testing.T) {
@@ -196,7 +197,7 @@ func newBlockingList(t *testing.T, runner command.Runner, profile config.Profile
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	model := models.NewList(models.Deps{Cmd: cmd, Profile: profile, Runner: runner})
+	model := models.NewList(models.Deps{Cmd: cmd, Profile: profile, Runner: runner, Handoff: &fakeHandoff{}, Workspace: workspace.New(t.TempDir())})
 	items := make([]list.Item, len(rows))
 	for i, row := range rows {
 		items[i] = components.Row(row)

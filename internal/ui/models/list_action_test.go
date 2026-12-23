@@ -12,6 +12,7 @@ import (
 	"github.com/Spacelocust/lazycli/internal/config"
 	"github.com/Spacelocust/lazycli/internal/ui"
 	"github.com/Spacelocust/lazycli/internal/ui/models"
+	"github.com/Spacelocust/lazycli/internal/workspace"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -96,7 +97,7 @@ func newActionList(t *testing.T, runner *recordingRunner, profile config.Profile
 		t.Fatalf("New() error = %v", err)
 	}
 	runner.lines = rows
-	model := models.NewList(models.Deps{Cmd: cmd, Profile: profile, Runner: runner})
+	model := models.NewList(models.Deps{Cmd: cmd, Profile: profile, Runner: runner, Handoff: &fakeHandoff{}, Workspace: workspace.New(t.TempDir())})
 	model.Update(model.Init()())
 	return model
 }

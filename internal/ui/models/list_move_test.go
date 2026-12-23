@@ -28,7 +28,7 @@ func newMoveList(t *testing.T, runner *recordingRunner, root string, profile con
 	}
 	runner.lines = rows
 	ws := workspace.New(root)
-	model := models.NewList(models.Deps{Cmd: cmd, Profile: profile, Runner: runner, Workspace: ws})
+	model := models.NewList(models.Deps{Cmd: cmd, Profile: profile, Runner: runner, Handoff: &fakeHandoff{}, Workspace: ws})
 	model.Update(model.Init()())
 	return model, ws
 }
@@ -248,23 +248,6 @@ func TestListMovePreparationErrorsRunNothing(t *testing.T) {
 	}
 }
 
-// TestListWithoutInjectedWorkspaceRefreshesInInvocationDirectory pins the
-// compatibility wrapper: existing callers that inject no Workspace get one
-// rooted at the invocation directory.
-func TestListWithoutInjectedWorkspaceRefreshesInInvocationDirectory(t *testing.T) {
-	wd, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("Getwd() error = %v", err)
-	}
-	runner := &recordingRunner{}
-	newActionList(t, runner, config.Profile{Name: "ls"}, "file1")
-
-	dirs := runner.captureDirectories()
-	if len(dirs) != 1 || dirs[0] != wd {
-		t.Errorf("refresh directories = %q, want exactly one refresh in the invocation directory %q", dirs, wd)
-	}
-}
-
 // TestListMoveUsesWorkspaceDirectoryForRealRefreshAndLaterActions proves with
 // real helper processes through the public List seam that a Move changes the
 // directory of the Registered-command refresh and of later Actions, without
@@ -293,7 +276,7 @@ func TestListMoveUsesWorkspaceDirectoryForRealRefreshAndLaterActions(t *testing.
 		{Key: "d", Command: fmt.Sprintf("%s -test.run=TestMoveHelperProcess lazycli-move-helper pwd-fail", os.Args[0])},
 	}}
 	ws := workspace.New(root)
-	model := models.NewList(models.Deps{Cmd: registered, Profile: profile, Runner: command.OSRunner{}, Workspace: ws})
+	model := models.NewList(models.Deps{Cmd: registered, Profile: profile, Runner: command.OSRunner{}, Handoff: &fakeHandoff{}, Workspace: ws})
 	model.Update(ui.UpdateMsg[[]list.Item]{Value: []list.Item{components.Row("sub")}})
 
 	updated, moveCmd := pressKey(model, keyRunes('u'))

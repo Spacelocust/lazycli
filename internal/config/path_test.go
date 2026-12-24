@@ -88,7 +88,7 @@ func TestResolvePathEnvOverrideWins(t *testing.T) {
 func TestResolvePathEnvOverrideRelativeKeepsValueVerbatim(t *testing.T) {
 	// A relative override is returned as given: file access resolves it
 	// against the invocation directory (the process working directory, which
-	// lazcli never changes), and user-facing messages name the
+	// lazycli never changes), and user-facing messages name the
 	// LAZYCLI_CONFIG value per the spec.
 	got, err := config.ResolvePath(
 		fakeGetenv(map[string]string{"LAZYCLI_CONFIG": "configs/lazycli.yml"}),

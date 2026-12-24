@@ -19,7 +19,7 @@ const EnvOverride = "LAZYCLI_CONFIG"
 // config.yml).
 //
 // A relative override is returned verbatim: file access resolves it against
-// the invocation directory (the process working directory, which lazcli
+// the invocation directory (the process working directory, which lazycli
 // never changes), and user-facing messages name the value as given. An empty
 // or whitespace-only override is treated as unset.
 //

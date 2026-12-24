@@ -149,7 +149,7 @@ func runCreateKeybinding() error {
 
 	fmt.Printf("created key binding %q in profile %q\n", binding.Key, profileName)
 	fmt.Printf("config updated: %s\n", file.Path())
-	fmt.Println("restart any running lazcli session to load the new binding")
+	fmt.Println("restart any running lazycli session to load the new binding")
 	return nil
 }
 

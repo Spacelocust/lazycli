@@ -382,7 +382,7 @@ func TestRunCreateKeybindingHappyPath(t *testing.T) {
 
 	wantStdout := "created key binding \"x\" in profile \"ls\"\n" +
 		"config updated: " + path + "\n" +
-		"restart any running lazcli session to load the new binding\n"
+		"restart any running lazycli session to load the new binding\n"
 	if stdout != wantStdout {
 		t.Errorf("stdout = %q, want %q", stdout, wantStdout)
 	}
@@ -596,7 +596,7 @@ func TestRunCreateKeybindingMultiProfileListAndInvalidChoice(t *testing.T) {
 
 	wantStdout := "created key binding \"x\" in profile \"ll\"\n" +
 		"config updated: " + path + "\n" +
-		"restart any running lazcli session to load the new binding\n"
+		"restart any running lazycli session to load the new binding\n"
 	if stdout != wantStdout {
 		t.Errorf("stdout = %q, want %q", stdout, wantStdout)
 	}
@@ -884,7 +884,7 @@ func TestRunCreateKeybindingEnvOverride(t *testing.T) {
 	}
 	wantStdout := "created key binding \"x\" in profile \"ls\"\n" +
 		"config updated: " + target + "\n" +
-		"restart any running lazcli session to load the new binding\n"
+		"restart any running lazycli session to load the new binding\n"
 	if stdout != wantStdout {
 		t.Errorf("stdout = %q, want %q", stdout, wantStdout)
 	}
@@ -961,7 +961,7 @@ func TestRunCreateKeybindingSuccessOutputExact(t *testing.T) {
 	}
 	wantStdout := "created key binding \"u\" in profile \"ls\"\n" +
 		"config updated: " + path + "\n" +
-		"restart any running lazcli session to load the new binding\n"
+		"restart any running lazycli session to load the new binding\n"
 	if stdout != wantStdout {
 		t.Errorf("stdout = %q, want the exact success bytes %q", stdout, wantStdout)
 	}

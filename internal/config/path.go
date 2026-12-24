@@ -37,6 +37,12 @@ func ResolvePath(getenv func(string) string, userConfigDir func() (string, error
 	return filepath.Join(dir, "lazycli", "config.yml"), nil
 }
 
+// noConfigError is the pinned first-run error for a missing Global config.
+// LoadGlobal and LoadGlobalFile share it so the text has exactly one source.
+func noConfigError(path string) error {
+	return fmt.Errorf("no config found at %s; run %q to create one", path, "lazycli config edit")
+}
+
 // LoadGlobal resolves the Global config path and loads it with the strict
 // loader. A missing file fails with the pinned first-run error pointing at
 // "lazycli config edit"; every other failure keeps the Load error text, so
@@ -49,7 +55,7 @@ func LoadGlobal(getenv func(string) string, userConfigDir func() (string, error)
 
 	cfg, err := Load(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return Config{}, fmt.Errorf("no config found at %s; run %q to create one", path, "lazycli config edit")
+		return Config{}, noConfigError(path)
 	}
 	if err != nil {
 		return Config{}, err

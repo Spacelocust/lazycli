@@ -34,20 +34,17 @@ type File struct {
 }
 
 // LoadFile strict-loads the Config file at path with the same semantics and
-// error texts as Load, and additionally retains the exact bytes and the
+// error texts as Load — both share the readAndParse body, so the pinned
+// texts have one source — and additionally retains the exact bytes and the
 // symlink-resolved target for a later safe mutation.
 func LoadFile(path string) (*File, error) {
-	raw, err := os.ReadFile(path)
+	raw, cfg, err := readAndParse(path)
 	if err != nil {
-		return nil, fmt.Errorf("read config %q: %w", path, err)
-	}
-	cfg, err := parse(raw)
-	if err != nil {
-		return nil, fmt.Errorf("parse config %q: %w", path, err)
+		return nil, err
 	}
 	target, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return nil, fmt.Errorf("read config %q: %w", path, err)
+		return nil, readError(path, err)
 	}
 	return &File{Config: cfg, path: path, target: target, raw: raw}, nil
 }
@@ -66,7 +63,7 @@ func LoadGlobalFile(getenv func(string) string, userConfigDir func() (string, er
 	}
 	file, err := LoadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("no config found at %s; run %q to create one", path, "lazycli config edit")
+		return nil, noConfigError(path)
 	}
 	if err != nil {
 		return nil, err

@@ -80,18 +80,40 @@ func normalize(value string) string {
 	return strings.Join(strings.Fields(value), " ")
 }
 
-func Load(path string) (Config, error) {
+// readError wraps err with the pinned read-failure context. It is the single
+// source of the "read config" text for every loader in the package.
+func readError(path string, err error) error {
+	return fmt.Errorf("read config %q: %w", path, err)
+}
+
+// parseError wraps err with the pinned parse-failure context. It is the
+// single source of the "parse config" text for every loader in the package.
+func parseError(path string, err error) error {
+	return fmt.Errorf("parse config %q: %w", path, err)
+}
+
+// readAndParse is the strict-load body shared by Load and LoadFile: read the
+// file and strict-parse it, wrapping failures with the pinned error texts so
+// each text has exactly one source. The exact bytes read are returned
+// alongside the Config so LoadFile can retain them as the mutation's
+// byte-compare baseline.
+func readAndParse(path string) ([]byte, Config, error) {
 	contents, err := os.ReadFile(path)
 	if err != nil {
-		return Config{}, fmt.Errorf("read config %q: %w", path, err)
+		return nil, Config{}, readError(path, err)
 	}
 
 	cfg, err := parse(contents)
 	if err != nil {
-		return Config{}, fmt.Errorf("parse config %q: %w", path, err)
+		return nil, Config{}, parseError(path, err)
 	}
 
-	return cfg, nil
+	return contents, cfg, nil
+}
+
+func Load(path string) (Config, error) {
+	_, cfg, err := readAndParse(path)
+	return cfg, err
 }
 
 // parse strictly decodes the first YAML document: unknown fields, duplicate

@@ -4,6 +4,26 @@ Language for configuring and interacting with command output in Lazycli.
 
 ## Language
 
+**Config**:
+The persisted collection of **Profiles**.
+_Avoid_: Settings, preferences
+
+**Global config**:
+The single user-level **Config** shared across **Workspaces**.
+_Avoid_: Global settings
+
+**Local config**:
+A **Config** stored in the invocation directory rather than as the **Global config**.
+_Avoid_: Project config
+
+**Starter config**:
+The minimal initial **Config** used when none exists: a single `ls` **Profile** with one confirmed delete **Key binding**.
+_Avoid_: Example config, default config
+
+**Management command**:
+An invocation in Lazycli's own command namespace, distinct from a **Registered command** executed through a **Profile**.
+_Avoid_: Utility command, admin command
+
 **Profile**:
 A named command configuration that associates **Registered commands** with output parsing and **Key binding** definitions.
 _Avoid_: User profile, environment profile

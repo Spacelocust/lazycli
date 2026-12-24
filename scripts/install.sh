@@ -1,5 +1,5 @@
 #!/bin/sh
-# install.sh — download and install lazcli from its GitHub releases.
+# install.sh — download and install lazycli from its GitHub releases.
 #
 # Usage:
 #   install.sh [-b <dir>] [-h] [version]
@@ -49,7 +49,7 @@ usage() {
   cat <<'EOF'
 Usage: install.sh [-b <dir>] [-h] [version]
 
-Install lazcli from its GitHub releases (Linux and macOS, amd64/arm64).
+Install lazycli from its GitHub releases (Linux and macOS, amd64/arm64).
 
 Options:
   -b <dir>   Install directory (default: $HOME/.local/bin). Never uses sudo.

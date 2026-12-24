@@ -237,7 +237,7 @@ working directory never changes, and a failed Move leaves it unchanged. Every ot
 - **Interactive** (`interactive: true`): the TUI yields the terminal to the child,
   which inherits terminal I/O and owns input until it exits. The TUI is restored
   before the exit result is reported. Interactive programs need a capable terminal
-  type — if nano/vim complain about the terminal, start lazcli with
+  type — if nano/vim complain about the terminal, start lazycli with
   `TERM=xterm-256color ./lazycli ...`.
 
 ## Using the TUI

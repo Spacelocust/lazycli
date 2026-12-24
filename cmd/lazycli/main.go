@@ -1,12 +1,12 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
 	"github.com/Spacelocust/lazycli/internal/command"
 	"github.com/Spacelocust/lazycli/internal/config"
-	"github.com/Spacelocust/lazycli/internal/ui"
 	"github.com/Spacelocust/lazycli/internal/ui/models"
 	"github.com/Spacelocust/lazycli/internal/workspace"
 	tea "github.com/charmbracelet/bubbletea"
@@ -24,7 +24,12 @@ var (
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "lazycli:", err)
+		// Cancellation is the one fatal error printed without the
+		// "lazycli: " prefix: the guided flow already wrote the bare
+		// "cancelled" line itself.
+		if !errors.Is(err, errCancelled) {
+			fmt.Fprintln(os.Stderr, "lazycli:", err)
+		}
 		os.Exit(1)
 	}
 }
@@ -36,15 +41,18 @@ func run(args []string) error {
 	}
 
 	// Raw leading tokens enter management dispatch before Registered-command
-	// handling. This slice reserves the config namespace and the leading --
-	// Registered-command escape; create, help, and --help still follow the
-	// Registered-command path until their own slices land.
+	// handling. This slice reserves the config and create namespaces and the
+	// leading -- Registered-command escape; help and --help still follow the
+	// Registered-command path until their own slice lands. The branches stay
+	// one else-if chain so a leading -- escape bypasses all of them.
 	if len(args) > 0 && args[0] == "--" {
 		// The escape strips one leading --; every remaining token passes
 		// verbatim to registered matching and execution.
 		args = args[1:]
 	} else if len(args) > 0 && args[0] == "config" {
 		return runConfig(args[1:])
+	} else if len(args) > 0 && args[0] == "create" {
+		return runCreate(args[1:])
 	}
 
 	cmd, err := command.New(args...)
@@ -74,8 +82,8 @@ func run(args []string) error {
 	model := models.NewList(models.Deps{
 		Cmd:         cmd,
 		Profile:     profile,
-		Runner:      command.OSRunner{},
-		Handoff:     ui.ExecHandoff{},
+		Runner:      tuiRunner(),
+		Handoff:     tuiHandoff(),
 		LinesToSkip: profile.LinesToSkip,
 		ShowHeader:  profile.ShowHeader,
 		Workspace:   workspace.New(invocationDir),

@@ -200,6 +200,14 @@ var curatedKeys = map[string]bool{
 	"f7": true, "f8": true, "f9": true, "f10": true, "f11": true, "f12": true,
 }
 
+// ValidateKey reports whether key is a valid Key binding key under exactly
+// the load-time rule: one Unicode-printable, non-whitespace UTF-8 rune or an
+// exact curated key name, with ctrl+c globally reserved. The guided creation
+// flow reuses it so prompt-time and load-time validation cannot drift.
+func ValidateKey(key string) error {
+	return validateKey(key)
+}
+
 // validateKey accepts exactly one Unicode-printable, non-whitespace UTF-8 rune
 // or an exact curated key name. Only ctrl+c is globally reserved.
 func validateKey(key string) error {

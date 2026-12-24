@@ -105,9 +105,10 @@ func TestRunDashDashEscapeStillLoadsConfig(t *testing.T) {
 }
 
 func TestRunUnreservedLeadingTokensKeepRegisteredPath(t *testing.T) {
-	// This slice reserves only the config namespace and the leading --
-	// escape; create, help, and --help still follow the Registered-command
-	// path until their own slices land.
+	// The config and create namespaces and the leading -- escape are
+	// reserved; help and --help still follow the Registered-command path
+	// until their own slice lands. The reserved names stay reachable as
+	// Registered commands through the -- escape (pinned above).
 	useGlobalConfig(t)
 
 	cases := []struct {
@@ -116,8 +117,6 @@ func TestRunUnreservedLeadingTokensKeepRegisteredPath(t *testing.T) {
 	}{
 		{[]string{"help"}, "command not registered: help"},
 		{[]string{"--help"}, "command not registered: --help"},
-		{[]string{"create"}, "command not registered: create"},
-		{[]string{"create", "keybinding"}, "command not registered: create keybinding"},
 		{[]string{"-h"}, "command not registered: -h"},
 	}
 	for _, tc := range cases {

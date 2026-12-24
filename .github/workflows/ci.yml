@@ -26,8 +26,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Conventional-commit linting of pull-request commits with the
-  # config-conventional ruleset. release-please reads these messages to
+  # Conventional-commit linting of pull-request commits. The rules live in
+  # commitlint.config.mjs at the repo root (config-conventional preset with
+  # body-max-line-length disabled); without that file the action falls back
+  # to plain config-conventional. release-please reads these messages to
   # compute version bumps, and a squash-merged PR title becomes the commit
   # message, so PR titles must be conventional as well.
   commitlint:
@@ -36,12 +38,18 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       # wagoid/commitlint-github-action lists PR commits through the GitHub
-      # API (octokit.rest.pulls.listCommits), which requires this scope — the
-      # action's own README grants the same. Read-only, and the job needs
-      # nothing else: no checkout, because the config-conventional ruleset is
-      # the action's built-in fallback when no commitlint config file exists.
+      # API (octokit.rest.pulls.listCommits), which requires pull-requests:
+      # read — the action's own README grants the same. contents: read is for
+      # the checkout below. Both are read-only.
+      contents: read
       pull-requests: read
     steps:
+      # The action resolves its config file against the runner workspace
+      # (src/action.mjs: resolve(GITHUB_WORKSPACE, configFile)), so the repo
+      # must be checked out for commitlint.config.mjs to take effect.
+      - name: Checkout
+        uses: actions/checkout@v7
+
       - name: Lint PR commit messages
         uses: wagoid/commitlint-github-action@v6
 

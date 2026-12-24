@@ -1,5 +1,7 @@
 # Lazycli
 
+![lazycli — run a command, act on its rows with your own keys](docs/assets/banner.png)
+
 ![CI](https://github.com/Spacelocust/lazycli/actions/workflows/ci.yml/badge.svg)
 ![Latest release](https://img.shields.io/github/v/release/Spacelocust/lazycli)
 
@@ -7,6 +9,10 @@ A terminal UI that runs a command you register in `config.yml`, shows its output
 rows, and lets you act on the selected row with config-driven key bindings — delete,
 open in an editor, change directory, and more. No shell is involved: actions run as
 direct argument arrays.
+
+## Demo
+
+![Demo: browse command output as rows, open the key-help overlay, create a Move key binding, and use it](docs/assets/demo.gif)
 
 ## Install
 
@@ -306,3 +312,10 @@ Package map: `internal/config` (strict YAML + validation), `internal/action`
 `internal/workspace` (logical directory), `internal/ui/keys` (merged keys model),
 `internal/ui/models` (the List TUI), `internal/ui` (terminal handoff, messages,
 styles).
+
+## Inspiration
+
+Inspired by [jesseduffield/lazycli](https://github.com/jesseduffield/lazycli) — “Turn
+static CLI commands into TUIs with ease”, written in Rust. Lazycli is a rewrite of that
+idea in Go, with improvements of its own: a per-user Global config, guided key-binding
+creation, and safe, comment-preserving config mutation.

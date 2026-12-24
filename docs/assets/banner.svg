@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="480" viewBox="0 0 1280 480">
+  <defs>
+    <linearGradient id="wordmark" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7D56F4"/>
+      <stop offset="1" stop-color="#EE6FF8"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.72" cy="0.42" r="0.55">
+      <stop offset="0" stop-color="#7D56F4" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#7D56F4" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- background -->
+  <rect width="1280" height="480" fill="#17141F"/>
+  <rect width="1280" height="480" fill="url(#glow)"/>
+
+  <!-- terminal window motif -->
+  <g transform="translate(0,-10)">
+    <rect x="70" y="80" width="580" height="340" rx="14" fill="#221C2E" stroke="#7D56F4" stroke-width="2"/>
+    <path d="M70 94 a14 14 0 0 1 14 -14 h552 a14 14 0 0 1 14 14 v40 h-580 z" fill="#2C2440"/>
+    <circle cx="100" cy="107" r="7" fill="#FF4433"/>
+    <circle cx="126" cy="107" r="7" fill="#FFAB00"/>
+    <circle cx="152" cy="107" r="7" fill="#02BA84"/>
+    <text x="360" y="114" font-family="DejaVu Sans Mono" font-size="17" fill="#888888" text-anchor="middle">~/workspace</text>
+
+    <text x="96" y="176" font-family="DejaVu Sans Mono" font-size="22" fill="#02BA84">$</text>
+    <text x="120" y="176" font-family="DejaVu Sans Mono" font-size="22" fill="#F8F8F2">lazycli ls</text>
+
+    <text x="96" y="212" font-family="DejaVu Sans Mono" font-size="17" fill="#888888">7 items</text>
+
+    <rect x="90" y="230" width="272" height="36" rx="6" fill="#D75FD7"/>
+    <text x="102" y="256" font-family="DejaVu Sans Mono" font-size="22" fill="#FFFFFF">&gt; archive.zip</text>
+    <text x="102" y="292" font-family="DejaVu Sans Mono" font-size="22" fill="#F8F8F2">  data.csv</text>
+    <text x="102" y="328" font-family="DejaVu Sans Mono" font-size="22" fill="#F8F8F2">  notes.md</text>
+    <text x="102" y="364" font-family="DejaVu Sans Mono" font-size="22" fill="#F8F8F2">  photo.png</text>
+
+    <text x="96" y="402" font-family="DejaVu Sans Mono" font-size="15" fill="#888888">r refresh • ? help • q/esc quit</text>
+  </g>
+
+  <!-- wordmark + tagline -->
+  <text x="700" y="252" font-family="DejaVu Sans Mono" font-weight="bold" font-size="96" fill="url(#wordmark)">lazycli</text>
+  <text x="704" y="318" font-family="DejaVu Sans" font-size="30" fill="#D8D3E8">Run a command. Act on its rows</text>
+  <text x="704" y="360" font-family="DejaVu Sans" font-size="30" fill="#D8D3E8">with your own keys.</text>
+  <circle cx="712" cy="402" r="6" fill="#02BA84"/>
+  <text x="730" y="410" font-family="DejaVu Sans Mono" font-size="19" fill="#888888">no shell · direct argv · global config</text>
+</svg>

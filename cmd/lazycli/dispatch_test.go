@@ -105,19 +105,20 @@ func TestRunDashDashEscapeStillLoadsConfig(t *testing.T) {
 }
 
 func TestRunUnreservedLeadingTokensKeepRegisteredPath(t *testing.T) {
-	// The config and create namespaces and the leading -- escape are
-	// reserved; help and --help still follow the Registered-command path
-	// until their own slice lands. The reserved names stay reachable as
-	// Registered commands through the -- escape (pinned above).
+	// The config, create, and help namespaces, the --help and --version
+	// flags, and the leading -- escape are reserved; every other leading
+	// token keeps the Registered-command path, including -h, bare version,
+	// and registered invocations carrying --help. The reserved names stay
+	// reachable as Registered commands through the -- escape (pinned above).
 	useGlobalConfig(t)
 
 	cases := []struct {
 		args []string
 		want string
 	}{
-		{[]string{"help"}, "command not registered: help"},
-		{[]string{"--help"}, "command not registered: --help"},
 		{[]string{"-h"}, "command not registered: -h"},
+		{[]string{"version"}, "command not registered: version"},
+		{[]string{"ls", "--help"}, "command not registered: ls --help"},
 	}
 	for _, tc := range cases {
 		expectRunError(t, tc.args, tc.want)

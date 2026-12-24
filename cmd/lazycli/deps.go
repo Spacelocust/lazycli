@@ -4,6 +4,7 @@ import (
 	"os"
 
 	"github.com/Spacelocust/lazycli/internal/command"
+	"github.com/Spacelocust/lazycli/internal/config"
 	"github.com/Spacelocust/lazycli/internal/ui"
 )
 
@@ -17,6 +18,12 @@ var (
 	userConfigDir = os.UserConfigDir
 	// getenv looks up environment variables, notably LAZYCLI_CONFIG.
 	getenv = os.Getenv
+
+	// loadGlobalConfig loads the Global config for the Registered-command
+	// path. Tests replace it with a spy to pin that management commands —
+	// help above all — never load the Config: help only resolves the path
+	// for its Location line, which performs no file read.
+	loadGlobalConfig = config.LoadGlobal
 
 	// tuiRunner builds the command Runner for the Registered-command TUI
 	// path. Tests replace it with a spy to pin that management commands —

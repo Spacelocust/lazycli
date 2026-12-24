@@ -202,40 +202,39 @@ func (f *File) writeAtomically(content []byte) error {
 		return writeError(f.path, err)
 	}
 	// The staged file is ours from here on: every failure path removes it.
+	// fail closes and removes the staged file and returns the error it is
+	// given, so each path below only chooses what to report — the pinned
+	// write context for failures, the bare concurrent-change abort.
 	fail := func(err error) error {
 		tmp.Close()
 		os.Remove(staged)
-		return writeError(f.path, err)
+		return err
 	}
 	// Chmod after creation defeats the umask so the original mode is
 	// preserved exactly, not just masked by it.
 	if err := tmp.Chmod(info.Mode()); err != nil {
-		return fail(err)
+		return fail(writeError(f.path, err))
 	}
 	if _, err := tmp.Write(content); err != nil {
-		return fail(err)
+		return fail(writeError(f.path, err))
 	}
 	if err := tmp.Sync(); err != nil {
-		return fail(err)
+		return fail(writeError(f.path, err))
 	}
 	if err := tmp.Close(); err != nil {
-		os.Remove(staged)
-		return writeError(f.path, err)
+		return fail(writeError(f.path, err))
 	}
 
 	current, err := os.ReadFile(f.target)
 	if err != nil {
-		os.Remove(staged)
-		return writeError(f.path, err)
+		return fail(writeError(f.path, err))
 	}
 	if !bytes.Equal(current, f.raw) {
-		os.Remove(staged)
-		return errors.New("config changed on disk during creation; no changes written")
+		return fail(errors.New("config changed on disk during creation; no changes written"))
 	}
 
 	if err := replaceFile(staged, f.target); err != nil {
-		os.Remove(staged)
-		return writeError(f.path, err)
+		return fail(writeError(f.path, err))
 	}
 	return nil
 }

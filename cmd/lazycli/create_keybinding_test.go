@@ -173,8 +173,8 @@ func captureRun(t *testing.T, args []string) (stdout, stderr string, err error) 
 	if _, err := io.Copy(&errBuf, errReader); err != nil {
 		t.Fatalf("reading captured stderr: %v", err)
 	}
-	outReader.Close()
-	errReader.Close()
+	_ = outReader.Close()
+	_ = errReader.Close()
 	return outBuf.String(), errBuf.String(), runErr
 }
 

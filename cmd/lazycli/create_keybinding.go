@@ -135,7 +135,7 @@ func runCreateKeybinding() error {
 
 	binding, profileIndex, err := promptKeyBinding(p, file.Config)
 	if errors.Is(err, errCancelled) {
-		fmt.Fprintln(p.out, "cancelled")
+		_, _ = fmt.Fprintln(p.out, "cancelled")
 		return errCancelled
 	}
 	if err != nil {
@@ -164,7 +164,7 @@ type prompter struct {
 // ask prints prompt and reads one line. Any source error — stdin EOF or
 // ctrl+c — cancels the flow with errCancelled.
 func (p *prompter) ask(prompt string) (string, error) {
-	fmt.Fprint(p.out, prompt)
+	_, _ = fmt.Fprint(p.out, prompt)
 	line, err := p.lines.next()
 	if err != nil {
 		return "", errCancelled
@@ -209,7 +209,7 @@ func promptKeyBinding(p *prompter, cfg config.Config) (config.KeyBinding, int, e
 	if move {
 		// Move bindings cannot be interactive: the prompt is skipped and the
 		// field is forced false.
-		fmt.Fprintln(p.out, "note: Move bindings (cd $N) cannot be interactive")
+		_, _ = fmt.Fprintln(p.out, "note: Move bindings (cd $N) cannot be interactive")
 	} else {
 		interactiveAnswer, err := p.ask("interactive (yield the terminal to the command)? [y/N]: ")
 		if err != nil {
@@ -233,12 +233,12 @@ func promptKeyBinding(p *prompter, cfg config.Config) (config.KeyBinding, int, e
 
 	// Summary confirm: the YAML snippet of the new binding plus the target
 	// Profile, defaulting to No. Only y/yes writes.
-	fmt.Fprintf(p.out, "create this binding in profile %q?\n", profile.Name)
+	_, _ = fmt.Fprintf(p.out, "create this binding in profile %q?\n", profile.Name)
 	snippet, err := summaryYAML(binding)
 	if err != nil {
 		return config.KeyBinding{}, 0, err
 	}
-	fmt.Fprint(p.out, snippet)
+	_, _ = fmt.Fprint(p.out, snippet)
 	answer, err := p.ask("create this binding? [y/N]: ")
 	if err != nil {
 		return config.KeyBinding{}, 0, err
@@ -255,11 +255,11 @@ func promptKeyBinding(p *prompter, cfg config.Config) (config.KeyBinding, int, e
 // caller before any prompt.
 func pickProfile(p *prompter, cfg config.Config) (int, error) {
 	if len(cfg.Profiles) == 1 {
-		fmt.Fprintf(p.out, "using profile %q (only profile)\n", cfg.Profiles[0].Name)
+		_, _ = fmt.Fprintf(p.out, "using profile %q (only profile)\n", cfg.Profiles[0].Name)
 		return 0, nil
 	}
 	for i, profile := range cfg.Profiles {
-		fmt.Fprintf(p.out, "%d. %s (registered: %s)\n",
+		_, _ = fmt.Fprintf(p.out, "%d. %s (registered: %s)\n",
 			i+1, profile.Name, strings.Join(profile.RegisteredCommands, ", "))
 	}
 	for {
@@ -271,7 +271,7 @@ func pickProfile(p *prompter, cfg config.Config) (int, error) {
 		if err == nil && n >= 1 && n <= len(cfg.Profiles) {
 			return n - 1, nil
 		}
-		fmt.Fprintf(p.out, "enter a number between 1 and %d\n", len(cfg.Profiles))
+		_, _ = fmt.Fprintf(p.out, "enter a number between 1 and %d\n", len(cfg.Profiles))
 	}
 }
 
@@ -281,9 +281,9 @@ func pickProfile(p *prompter, cfg config.Config) (int, error) {
 // accepted with a notice: Profile keys override the defaults.
 func askKey(p *prompter, profile config.Profile) (string, error) {
 	printCurrentBindings(p.out, profile)
-	fmt.Fprintln(p.out, "key: single character or named key")
-	fmt.Fprintln(p.out, "  names: enter, esc, tab, shift+tab, backspace, up, down, left, right,")
-	fmt.Fprintln(p.out, "         home, end, pgup, pgdown, delete, insert, f1-f12 (ctrl+c is reserved)")
+	_, _ = fmt.Fprintln(p.out, "key: single character or named key")
+	_, _ = fmt.Fprintln(p.out, "  names: enter, esc, tab, shift+tab, backspace, up, down, left, right,")
+	_, _ = fmt.Fprintln(p.out, "         home, end, pgup, pgdown, delete, insert, f1-f12 (ctrl+c is reserved)")
 
 	taken := make(map[string]bool, len(profile.KeyBindings))
 	for _, binding := range profile.KeyBindings {
@@ -296,15 +296,15 @@ func askKey(p *prompter, profile config.Profile) (string, error) {
 		}
 		if err := config.ValidateKey(key); err != nil {
 			// The validator's exact error, then re-ask.
-			fmt.Fprintln(p.out, err)
+			_, _ = fmt.Fprintln(p.out, err)
 			continue
 		}
 		if taken[key] {
-			fmt.Fprintf(p.out, "key %q is already bound in profile %q\n", key, profile.Name)
+			_, _ = fmt.Fprintf(p.out, "key %q is already bound in profile %q\n", key, profile.Name)
 			continue
 		}
 		if description, ok := defaultKeyDescriptions[key]; ok {
-			fmt.Fprintf(p.out, "note: %q overrides the default %s key\n", key, description)
+			_, _ = fmt.Fprintf(p.out, "note: %q overrides the default %s key\n", key, description)
 		}
 		return key, nil
 	}
@@ -314,9 +314,9 @@ func askKey(p *prompter, profile config.Profile) (string, error) {
 // is shown when present and distinct from the command; otherwise just the
 // command is shown, matching the load-time label fallback.
 func printCurrentBindings(out io.Writer, profile config.Profile) {
-	fmt.Fprintf(out, "current bindings in profile %q:\n", profile.Name)
+	_, _ = fmt.Fprintf(out, "current bindings in profile %q:\n", profile.Name)
 	if len(profile.KeyBindings) == 0 {
-		fmt.Fprintln(out, "  (none yet)")
+		_, _ = fmt.Fprintln(out, "  (none yet)")
 		return
 	}
 	for _, binding := range profile.KeyBindings {
@@ -325,9 +325,9 @@ func printCurrentBindings(out io.Writer, profile config.Profile) {
 		// fallback. config.LabelOrCommand is the single source of the rule.
 		label, present := config.LabelOrCommand(binding.Label, binding.Command)
 		if present && label != binding.Command {
-			fmt.Fprintf(out, "  %-6s %-12s %s\n", binding.Key, label, binding.Command)
+			_, _ = fmt.Fprintf(out, "  %-6s %-12s %s\n", binding.Key, label, binding.Command)
 		} else {
-			fmt.Fprintf(out, "  %-6s %s\n", binding.Key, binding.Command)
+			_, _ = fmt.Fprintf(out, "  %-6s %s\n", binding.Key, binding.Command)
 		}
 	}
 }
@@ -352,10 +352,10 @@ var defaultKeyDescriptions = map[string]string{
 // action grammar validator accepts the command. It also reports whether the
 // command is a Move.
 func askCommand(p *prompter) (string, bool, error) {
-	fmt.Fprintln(p.out, "command: direct argv, no shell, no quotes. Placeholders reference fields of the selected row:")
-	fmt.Fprintln(p.out, "  example row: a1b2c3  nginx  Up 2 hours")
-	fmt.Fprintln(p.out, "  $0=a1b2c3  $1=nginx  $2=Up  $3=2  $4=hours")
-	fmt.Fprintln(p.out, "  $N = field N; final $N = field N through end of row; ${N} = exact field N; cd $N = Move")
+	_, _ = fmt.Fprintln(p.out, "command: direct argv, no shell, no quotes. Placeholders reference fields of the selected row:")
+	_, _ = fmt.Fprintln(p.out, "  example row: a1b2c3  nginx  Up 2 hours")
+	_, _ = fmt.Fprintln(p.out, "  $0=a1b2c3  $1=nginx  $2=Up  $3=2  $4=hours")
+	_, _ = fmt.Fprintln(p.out, "  $N = field N; final $N = field N through end of row; ${N} = exact field N; cd $N = Move")
 	for {
 		line, err := p.ask("command: ")
 		if err != nil {
@@ -363,7 +363,7 @@ func askCommand(p *prompter) (string, bool, error) {
 		}
 		if err := action.ValidateBinding(action.Binding{Command: line}); err != nil {
 			// The validator's exact error, then re-ask.
-			fmt.Fprintln(p.out, err)
+			_, _ = fmt.Fprintln(p.out, err)
 			continue
 		}
 		// A command that validates non-interactive but fails interactive

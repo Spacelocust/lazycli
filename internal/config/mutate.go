@@ -206,8 +206,8 @@ func (f *File) writeAtomically(content []byte) error {
 	// given, so each path below only chooses what to report — the pinned
 	// write context for failures, the bare concurrent-change abort.
 	fail := func(err error) error {
-		tmp.Close()
-		os.Remove(staged)
+		_ = tmp.Close()
+		_ = os.Remove(staged)
 		return err
 	}
 	// Chmod after creation defeats the umask so the original mode is

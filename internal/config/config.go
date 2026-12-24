@@ -23,6 +23,21 @@ type KeyBinding struct {
 	Interactive bool    `yaml:"interactive"`
 }
 
+// LabelOrCommand is the single source of the pinned rule "a blank label
+// falls back to the command text". It returns the effective label — the
+// label text verbatim when label is present and non-blank, otherwise the
+// command text — and present reports whether the label itself was present
+// and non-blank. Every site that stores or displays a Key binding label
+// derives from this one rule so the sites cannot drift: the strict loader's
+// fallback, the mutation's node builder, and the guided-creation label
+// handling, summary snippet, and taken-keys display.
+func LabelOrCommand(label *string, command string) (effective string, present bool) {
+	if label != nil && strings.TrimSpace(*label) != "" {
+		return *label, true
+	}
+	return command, false
+}
+
 type Profile struct {
 	Name               string       `yaml:"name"`
 	RegisteredCommands []string     `yaml:"registered_commands"`
@@ -198,9 +213,10 @@ func convert(raw rawConfig) (Config, error) {
 				return Config{}, bindingError(i, rp.Name, j, rb.Key, "command", err)
 			}
 
-			if binding.Label == nil || strings.TrimSpace(*binding.Label) == "" {
-				command := binding.Command
-				binding.Label = &command
+			// The pinned fallback: a nil or blank label becomes the command
+			// text. LabelOrCommand is the single source of that rule.
+			if label, present := LabelOrCommand(binding.Label, binding.Command); !present {
+				binding.Label = &label
 			}
 
 			profile.KeyBindings = append(profile.KeyBindings, binding)

@@ -224,9 +224,10 @@ func promptKeyBinding(p *prompter, cfg config.Config) (config.KeyBinding, int, e
 		Confirm:     yesNo(confirmAnswer),
 		Interactive: interactive,
 	}
-	if strings.TrimSpace(label) != "" {
-		// Empty input omits the label; the load-time fallback to the command
-		// text then applies.
+	// Empty input omits the label; the load-time fallback to the command
+	// text then applies. config.LabelOrCommand is the single source of that
+	// rule.
+	if _, present := config.LabelOrCommand(&label, command); present {
 		binding.Label = &label
 	}
 
@@ -319,14 +320,14 @@ func printCurrentBindings(out io.Writer, profile config.Profile) {
 		return
 	}
 	for _, binding := range profile.KeyBindings {
-		label := ""
-		if binding.Label != nil {
-			label = *binding.Label
-		}
-		if strings.TrimSpace(label) == "" || label == binding.Command {
-			fmt.Fprintf(out, "  %-6s %s\n", binding.Key, binding.Command)
-		} else {
+		// Show the label when present and distinct from the command;
+		// otherwise show just the command, matching the load-time label
+		// fallback. config.LabelOrCommand is the single source of the rule.
+		label, present := config.LabelOrCommand(binding.Label, binding.Command)
+		if present && label != binding.Command {
 			fmt.Fprintf(out, "  %-6s %-12s %s\n", binding.Key, label, binding.Command)
+		} else {
+			fmt.Fprintf(out, "  %-6s %s\n", binding.Key, binding.Command)
 		}
 	}
 }
@@ -397,8 +398,8 @@ func summaryYAML(binding config.KeyBinding) (string, error) {
 		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: strconv.FormatBool(value)}
 	}
 	content := []*yaml.Node{str("key"), str(binding.Key)}
-	if binding.Label != nil && strings.TrimSpace(*binding.Label) != "" {
-		content = append(content, str("label"), str(*binding.Label))
+	if label, present := config.LabelOrCommand(binding.Label, binding.Command); present {
+		content = append(content, str("label"), str(label))
 	}
 	content = append(content, str("command"), str(binding.Command))
 	content = append(content, str("confirm"), boolean(binding.Confirm))

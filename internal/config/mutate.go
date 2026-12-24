@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -257,14 +256,15 @@ func mappingValue(mapping *yaml.Node, key string) *yaml.Node {
 }
 
 // bindingNode builds the YAML node for a new Key binding. The label is
-// omitted when nil or blank, mirroring the load-time fallback to the command
-// text; confirm and interactive are omitted when false, mirroring their
-// load-time defaults, so the appended entry stays minimal. A flow-style list
-// passes flow so the new entry inherits the list's style.
+// omitted when nil or blank per LabelOrCommand — the single source of the
+// load-time fallback to the command text; confirm and interactive are omitted
+// when false, mirroring their load-time defaults, so the appended entry stays
+// minimal. A flow-style list passes flow so the new entry inherits the list's
+// style.
 func bindingNode(binding KeyBinding, flow bool) *yaml.Node {
 	content := []*yaml.Node{scalarNode("key"), scalarNode(binding.Key)}
-	if binding.Label != nil && strings.TrimSpace(*binding.Label) != "" {
-		content = append(content, scalarNode("label"), scalarNode(*binding.Label))
+	if label, present := LabelOrCommand(binding.Label, binding.Command); present {
+		content = append(content, scalarNode("label"), scalarNode(label))
 	}
 	content = append(content, scalarNode("command"), scalarNode(binding.Command))
 	if binding.Confirm {

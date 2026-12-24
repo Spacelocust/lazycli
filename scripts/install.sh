@@ -23,8 +23,8 @@
 # The archive's sha256 is verified against the release's checksums.txt BEFORE
 # anything is installed. The script works in a temporary directory (cleaned up
 # on exit) and moves the binary into place atomically, so a failed run leaves
-# no partial state. A starter config.yml is written to the current directory
-# only when none exists; an existing config.yml is never touched.
+# no partial state. The installer does not manage config — it installs only the
+# binary; the CLI creates the Global config on first use ("lazycli config edit").
 
 set -eu
 
@@ -245,29 +245,8 @@ case ":$PATH:" in
     ;;
 esac
 
-# --- starter config (written only when none exists) ---------------------------------------------
-# write_starter_config <path>: the minimal example — one ls Profile registering
-# the ls Registered command, with a single confirmed delete Key binding that
-# demonstrates the $0 Placeholder. The quoted heredoc keeps $0 literal.
-write_starter_config() {
-  cat > "$1" <<'EOF'
-profiles:
-  - name: ls
-    registered_commands: [ls]
-    key_bindings:
-      - key: d
-        command: rm -rf $0
-        confirm: true
-EOF
-}
-
-CONFIG="./config.yml"
-if [ -e "$CONFIG" ]; then
-  info "config.yml already exists in $(pwd) — leaving it untouched."
-else
-  if ! write_starter_config "$CONFIG"; then
-    die "could not write $CONFIG — check the directory's permissions (the binary is installed; create config.yml manually from the example in the README)"
-  fi
-  info "Wrote a starter config.yml to $(pwd)/config.yml — edit it, then run: $BINARY ls"
-fi
+# --- next steps -------------------------------------------------------------------------------------
+# No config step: the CLI owns the Starter config and creates the Global config
+# on first use, so the installer writes no config file at all.
+info 'Get started: run "lazycli config edit" to create your config, then "lazycli ls" to try it.'
 info "Done."

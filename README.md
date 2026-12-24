@@ -18,9 +18,23 @@ curl -fsSL https://raw.githubusercontent.com/Spacelocust/lazycli/main/scripts/in
 
 The installer detects your OS/architecture, resolves the latest release, downloads the
 matching archive, verifies its sha256 checksum against the release's `checksums.txt`,
-and installs the binary into `~/.local/bin` — no sudo. It then writes a starter
-`config.yml` into the current directory, but only when none exists; an existing
-`config.yml` is never touched. It warns if the install directory is not on your `PATH`.
+and installs the binary into `~/.local/bin` — no sudo. It installs only the binary: it
+does not manage config and never touches your files. It warns if the install directory
+is not on your `PATH`.
+
+After install, create your config and try Lazycli:
+
+```bash
+# Creates the Global config with Starter config content and opens it in your
+# editor; then run the starter profile:
+lazycli config edit
+lazycli ls
+```
+
+`lazycli config edit` creates the config at the per-OS **Global config** path (see
+[Configuration](#configuration-configyml)) and opens it in your editor. Upgrades rerun
+the same installer: only the binary is replaced, and existing files are never
+overwritten.
 
 Pin a specific version by passing the release tag. Locally:
 
@@ -42,20 +56,16 @@ Use `-b <dir>` to install into a different directory, e.g.
 The install script is POSIX-only. On Windows, download the Windows zip
 (`lazycli_<version>_windows_<arch>.zip`) from the
 [releases page](https://github.com/Spacelocust/lazycli/releases), extract `lazycli.exe`,
-and put it somewhere on your `PATH`. Then create a `config.yml` in the directory you
-want to run from — the same starter config the installer writes:
+and put it somewhere on your `PATH`. Then run:
 
-```yaml
-profiles:
-  - name: ls
-    registered_commands: [ls]
-    key_bindings:
-      - key: d
-        command: rm -rf $0
-        confirm: true
+```bash
+lazycli.exe config edit   # creates %AppData%\lazycli\config.yml with starter content
+lazycli.exe ls            # try the starter profile
 ```
 
-Run `lazycli.exe ls` from that directory.
+`lazycli.exe config edit` creates `%AppData%\lazycli\config.yml` with **Starter
+config** content and opens it in your editor — the same first-run path as on Linux and
+macOS.
 
 ## Requirements
 
@@ -67,11 +77,15 @@ Run `lazycli.exe ls` from that directory.
 
 ```bash
 go build -o lazycli ./cmd/lazycli
+./lazycli config edit   # first run only: create the Global config and edit it
 ./lazycli ls -al
 ```
 
-- Run from the directory that contains `config.yml` — it is loaded from the current
-  directory, and that directory becomes the initial working directory for actions.
+- The config is loaded from the **Global config** path (see
+  [Configuration](#configuration-configyml)), not the current directory. The directory
+  you run from remains the initial **Workspace** for actions.
+- No config yet: exits with `no config found at <path>; run "lazycli config edit" to
+  create one`.
 - The arguments are the command invocation. It selects the profile whose
   `registered_commands` match it exactly (whitespace-normalized). For example
   `./lazycli ls -al` selects the profile that registers `ls -al`.
@@ -84,6 +98,33 @@ go build -o lazycli ./cmd/lazycli
   binding, field, and reason.
 
 ## Configuration (`config.yml`)
+
+The **Config** lives in one per-user location — the **Global config** — shared across
+all directories; it is not loaded from the current directory:
+
+| OS | Global config path |
+|---|---|
+| Linux | `$XDG_CONFIG_HOME/lazycli/config.yml` (default `~/.config/lazycli/config.yml`) |
+| macOS | `~/Library/Application Support/lazycli/config.yml` |
+| Windows | `%AppData%\lazycli\config.yml` |
+
+Set `LAZYCLI_CONFIG` to a file path to override the location for every command; a
+relative value resolves against the invocation directory, and an empty value is treated
+as unset. `lazycli help` shows the effective path.
+
+First run: `lazycli config edit` creates the file (including parent directories) with
+**Starter config** content — a minimal working `ls` **Profile** — and opens it in your
+editor: `$VISUAL`, then `$EDITOR`, then a platform default (`vi` on Linux/macOS,
+`notepad` on Windows). Lazycli waits for the editor to exit and validates the file
+afterwards, so GUI editors may need a wait flag (e.g. `EDITOR="code --wait"`). An
+invalid edit stays on disk exactly as saved, with a parse error; re-run `config edit`
+to fix it. `lazycli create keybinding` adds a **Key binding** to an existing **Profile**
+through guided prompts.
+
+Upgrading from v0.1.0: the old per-directory `config.yml` (**Local config**) is no
+longer read — silently, with no automatic migration. Move your content to the **Global
+config** path yourself; the schema is unchanged, so existing content stays valid. The
+invocation directory remains the initial **Workspace** for actions.
 
 A complete example (mirrors the profiles in this repo):
 

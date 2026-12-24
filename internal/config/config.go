@@ -23,6 +23,21 @@ type KeyBinding struct {
 	Interactive bool    `yaml:"interactive"`
 }
 
+// LabelOrCommand is the single source of the pinned rule "a blank label
+// falls back to the command text". It returns the effective label — the
+// label text verbatim when label is present and non-blank, otherwise the
+// command text — and present reports whether the label itself was present
+// and non-blank. Every site that stores or displays a Key binding label
+// derives from this one rule so the sites cannot drift: the strict loader's
+// fallback, the mutation's node builder, and the guided-creation label
+// handling, summary snippet, and taken-keys display.
+func LabelOrCommand(label *string, command string) (effective string, present bool) {
+	if label != nil && strings.TrimSpace(*label) != "" {
+		return *label, true
+	}
+	return command, false
+}
+
 type Profile struct {
 	Name               string       `yaml:"name"`
 	RegisteredCommands []string     `yaml:"registered_commands"`
@@ -80,18 +95,40 @@ func normalize(value string) string {
 	return strings.Join(strings.Fields(value), " ")
 }
 
-func Load(path string) (Config, error) {
+// readError wraps err with the pinned read-failure context. It is the single
+// source of the "read config" text for every loader in the package.
+func readError(path string, err error) error {
+	return fmt.Errorf("read config %q: %w", path, err)
+}
+
+// parseError wraps err with the pinned parse-failure context. It is the
+// single source of the "parse config" text for every loader in the package.
+func parseError(path string, err error) error {
+	return fmt.Errorf("parse config %q: %w", path, err)
+}
+
+// readAndParse is the strict-load body shared by Load and LoadFile: read the
+// file and strict-parse it, wrapping failures with the pinned error texts so
+// each text has exactly one source. The exact bytes read are returned
+// alongside the Config so LoadFile can retain them as the mutation's
+// byte-compare baseline.
+func readAndParse(path string) ([]byte, Config, error) {
 	contents, err := os.ReadFile(path)
 	if err != nil {
-		return Config{}, fmt.Errorf("read config %q: %w", path, err)
+		return nil, Config{}, readError(path, err)
 	}
 
 	cfg, err := parse(contents)
 	if err != nil {
-		return Config{}, fmt.Errorf("parse config %q: %w", path, err)
+		return nil, Config{}, parseError(path, err)
 	}
 
-	return cfg, nil
+	return contents, cfg, nil
+}
+
+func Load(path string) (Config, error) {
+	_, cfg, err := readAndParse(path)
+	return cfg, err
 }
 
 // parse strictly decodes the first YAML document: unknown fields, duplicate
@@ -176,9 +213,10 @@ func convert(raw rawConfig) (Config, error) {
 				return Config{}, bindingError(i, rp.Name, j, rb.Key, "command", err)
 			}
 
-			if binding.Label == nil || strings.TrimSpace(*binding.Label) == "" {
-				command := binding.Command
-				binding.Label = &command
+			// The pinned fallback: a nil or blank label becomes the command
+			// text. LabelOrCommand is the single source of that rule.
+			if label, present := LabelOrCommand(binding.Label, binding.Command); !present {
+				binding.Label = &label
 			}
 
 			profile.KeyBindings = append(profile.KeyBindings, binding)
@@ -198,6 +236,14 @@ var curatedKeys = map[string]bool{
 	"delete": true, "insert": true,
 	"f1": true, "f2": true, "f3": true, "f4": true, "f5": true, "f6": true,
 	"f7": true, "f8": true, "f9": true, "f10": true, "f11": true, "f12": true,
+}
+
+// ValidateKey reports whether key is a valid Key binding key under exactly
+// the load-time rule: one Unicode-printable, non-whitespace UTF-8 rune or an
+// exact curated key name, with ctrl+c globally reserved. The guided creation
+// flow reuses it so prompt-time and load-time validation cannot drift.
+func ValidateKey(key string) error {
+	return validateKey(key)
 }
 
 // validateKey accepts exactly one Unicode-printable, non-whitespace UTF-8 rune

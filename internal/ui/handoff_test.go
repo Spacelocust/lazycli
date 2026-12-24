@@ -41,7 +41,11 @@ func openPTY(t *testing.T) (master, slave *os.File) {
 	if err != nil {
 		t.Skipf("cannot open pseudo-terminal slave: %v", err)
 	}
-	t.Cleanup(func() { _ = slave.Close() })
+	// The slave is deliberately not closed on cleanup: bubbletea's
+	// RestoreTerminal spawns an unjoined checkResize goroutine (tea.go:914)
+	// that can still read slave.Fd() after Run returns, and Close races
+	// that read (Close writes poll.FD.Sysfd; Fd reads it lock-free).
+	// The descriptor is reclaimed when the test binary exits.
 	if err := unix.IoctlSetWinsize(int(slave.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 24, Col: 80}); err != nil {
 		t.Fatalf("IoctlSetWinsize() error = %v", err)
 	}

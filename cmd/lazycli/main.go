@@ -1,12 +1,11 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
 	"github.com/Spacelocust/lazycli/internal/command"
-	"github.com/Spacelocust/lazycli/internal/config"
-	"github.com/Spacelocust/lazycli/internal/ui"
 	"github.com/Spacelocust/lazycli/internal/ui/models"
 	"github.com/Spacelocust/lazycli/internal/workspace"
 	tea "github.com/charmbracelet/bubbletea"
@@ -24,7 +23,12 @@ var (
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "lazycli:", err)
+		// Cancellation is the one fatal error printed without the
+		// "lazycli: " prefix: the guided flow already wrote the bare
+		// "cancelled" line itself.
+		if !errors.Is(err, errCancelled) {
+			fmt.Fprintln(os.Stderr, "lazycli:", err)
+		}
 		os.Exit(1)
 	}
 }
@@ -35,12 +39,33 @@ func run(args []string) error {
 		return nil
 	}
 
+	// Raw leading tokens enter management dispatch before Registered-command
+	// handling. The config, create, and help namespaces, the --help global
+	// flag, and the leading -- Registered-command escape are reserved; every
+	// other leading token keeps the Registered-command path. The branches
+	// stay one else-if chain so a leading -- escape bypasses all of them.
+	if len(args) > 0 && args[0] == "--" {
+		// The escape strips one leading --; every remaining token passes
+		// verbatim to registered matching and execution.
+		args = args[1:]
+	} else if len(args) > 0 && args[0] == "--help" {
+		return runHelpFlag(args[1:])
+	} else if len(args) > 0 && args[0] == "config" {
+		return runConfig(args[1:])
+	} else if len(args) > 0 && args[0] == "create" {
+		return runCreate(args[1:])
+	} else if len(args) > 0 && args[0] == "help" {
+		return runHelp(args[1:])
+	}
+
 	cmd, err := command.New(args...)
 	if err != nil {
 		return err
 	}
 
-	cfg, err := config.Load("config.yml")
+	// The Config loads from the Global config path: the LAZYCLI_CONFIG
+	// override when set, otherwise the per-OS user config directory.
+	cfg, err := loadGlobalConfig(getenv, userConfigDir)
 	if err != nil {
 		return err
 	}
@@ -60,8 +85,8 @@ func run(args []string) error {
 	model := models.NewList(models.Deps{
 		Cmd:         cmd,
 		Profile:     profile,
-		Runner:      command.OSRunner{},
-		Handoff:     ui.ExecHandoff{},
+		Runner:      tuiRunner(),
+		Handoff:     tuiHandoff(),
 		LinesToSkip: profile.LinesToSkip,
 		ShowHeader:  profile.ShowHeader,
 		Workspace:   workspace.New(invocationDir),

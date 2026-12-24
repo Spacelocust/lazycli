@@ -40,7 +40,9 @@ func run(args []string) error {
 		return err
 	}
 
-	cfg, err := config.Load("config.yml")
+	// The Config loads from the Global config path: the LAZYCLI_CONFIG
+	// override when set, otherwise the per-OS user config directory.
+	cfg, err := config.LoadGlobal(getenv, userConfigDir)
 	if err != nil {
 		return err
 	}

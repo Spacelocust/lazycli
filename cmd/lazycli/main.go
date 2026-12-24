@@ -35,6 +35,18 @@ func run(args []string) error {
 		return nil
 	}
 
+	// Raw leading tokens enter management dispatch before Registered-command
+	// handling. This slice reserves the config namespace and the leading --
+	// Registered-command escape; create, help, and --help still follow the
+	// Registered-command path until their own slices land.
+	if len(args) > 0 && args[0] == "--" {
+		// The escape strips one leading --; every remaining token passes
+		// verbatim to registered matching and execution.
+		args = args[1:]
+	} else if len(args) > 0 && args[0] == "config" {
+		return runConfig(args[1:])
+	}
+
 	cmd, err := command.New(args...)
 	if err != nil {
 		return err
